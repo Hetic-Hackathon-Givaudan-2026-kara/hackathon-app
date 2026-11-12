@@ -22,6 +22,8 @@ export interface Recommendation {
   justification: string;
   price: string;
   minimumVolume: string;
+  /** Fiche technique complète renvoyée par le service IA. */
+  details?: string;
 }
 
 export interface BriefMatchResponse {
@@ -63,7 +65,8 @@ export async function submitBriefAndMatch(
   scenarioId: string | null,
   requestedField: keyof LiveBrief | null,
 ): Promise<BriefMatchResponse> {
-  if (import.meta.env.VITE_USE_MOCK !== 'false') {
+  // Données simulées seulement sur demande (VITE_USE_MOCK=true) : sinon, le service IA
+  if (import.meta.env.VITE_USE_MOCK === 'true') {
     await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
     return mockBriefAndMatch(message, brief, scenarioId, requestedField);
   }

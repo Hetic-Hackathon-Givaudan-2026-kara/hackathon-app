@@ -13,6 +13,7 @@ tags:
   - name: Catalog
   - name: Samples
   - name: Questions
+  - name: Assistant
 paths:
   /api/health:
     get:
@@ -224,6 +225,72 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/brief:
+    post:
+      tags: [Assistant]
+      summary: Mettre à jour le brief à partir d'un message du client
+      description: >-
+        Délègue au service IA (ia/, FastAPI) l'extraction des informations du
+        brief. Le message répond au premier champ encore vide du brief.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                brief:
+                  $ref: '#/components/schemas/LiveBrief'
+            example:
+              message: Un arôme vanille naturel pour une boisson protéinée en poudre
+      responses:
+        '200':
+          description: Brief mis à jour.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveBrief'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '502':
+          $ref: '#/components/responses/AiUnavailable'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+  /api/match:
+    post:
+      tags: [Assistant]
+      summary: Recommander des références pour un brief
+      description: >-
+        Recherche sémantique (pgvector) dans les fiches produits du service IA,
+        filtrée par catégorie, format, naturalité et allergènes, puis
+        justification et conseil rédigés par le LLM à partir des sources.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [brief]
+              properties:
+                brief:
+                  $ref: '#/components/schemas/LiveBrief'
+      responses:
+        '200':
+          description: Jusqu'à trois recommandations et le message de l'assistant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '502':
+          $ref: '#/components/responses/AiUnavailable'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
 components:
   parameters:
     SampleId:
@@ -253,7 +320,59 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    AiUnavailable:
+      description: Service IA non configuré, injoignable ou en erreur.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    LiveBrief:
+      type: object
+      properties:
+        application: { type: string, nullable: true }
+        profil_olfactif: { type: string, nullable: true }
+        volume: { type: string, nullable: true }
+        prix_cible: { type: string, nullable: true }
+        allergenes: { type: string, nullable: true }
+        contraintes: { type: string, nullable: true }
+    Recommendation:
+      type: object
+      required: [id, name, justification, price, minimumVolume]
+      properties:
+        id:
+          type: string
+          description: ref_code de la référence.
+        name: { type: string }
+        justification: { type: string }
+        price:
+          type: string
+          description: Prix indicatif, ou « Sur devis ».
+        minimumVolume:
+          type: string
+          description: Quantité minimale de commande en kg.
+        score:
+          type: number
+          description: Similarité cosinus avec le brief.
+    MatchResponse:
+      type: object
+      required: [recommendations, assistantMessage]
+      properties:
+        recommendations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Recommendation'
+        assistantMessage: { type: string }
+        sources:
+          type: array
+          description: Passages du corpus utilisés (traçabilité du RAG).
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              section: { type: string }
+              source: { type: string }
+              score: { type: number }
     CatalogSearchRequest:
       type: object
       additionalProperties: false

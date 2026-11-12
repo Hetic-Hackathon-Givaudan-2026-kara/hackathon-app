@@ -7,13 +7,18 @@
     "web"
   ],
   "scripts": {
-    "dev": "concurrently -n api,web \"npm run dev -w api\" \"npm run dev -w web\"",
+    "dev": "concurrently -n ia,api,web -c magenta,blue,green \"npm run ia:dev\" \"npm run dev -w api\" \"API_PROXY_TARGET=http://localhost:3000 npm run dev -w web\"",
     "build": "npm run build --workspaces && tsc -p tsconfig.scripts.json",
     "lint": "eslint .",
     "format": "prettier --write . '!db/data'",
     "format:check": "prettier --check . '!db/data'",
     "seed:catalog": "tsx scripts/seed-catalog.ts",
     "test:search": "tsx scripts/test-search.ts",
+    "ia:setup": "bash ia/setup.sh",
+    "ia:ingest": "cd ia && .venv/bin/python ingest.py",
+    "ia:dev": "cd ia && WATCHFILES_FORCE_POLLING=true .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --reload",
+    "ia:eval": "cd ia && .venv/bin/python evaluate.py",
+    "demo:check": "cd ia && .venv/bin/python demo.py",
     "prepare": "husky"
   },
   "lint-staged": {

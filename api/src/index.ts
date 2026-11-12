@@ -2,9 +2,12 @@ import express from 'express';
 import pg from 'pg';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yamljs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createAssistantRouter } from './routes/assistant.routes.js';
 import { createCatalogRouter } from './routes/catalog.routes.js';
 import { createSamplesRouter } from './routes/samples.routes.js';
+import { postDataAi } from './services/data-ai.service.js';
 
 // En dev, la configuration vient de api/.env ; en production, de l'hébergeur
 try {
@@ -14,8 +17,8 @@ try {
 }
 
 const { DATABASE_URL, AI_BASE_URL, AI_MODEL, AI_API_KEY = '' } = process.env;
-// L'API de l'équipe Data/IA : si elle est configurée, elle remplace le fournisseur
-const { DATA_AI_URL, DATA_AI_KEY = '' } = process.env;
+// L'API de l'équipe Data/IA (ia/) : si elle est configurée, elle remplace le fournisseur
+const { DATA_AI_URL } = process.env;
 const PORT = Number(process.env.PORT ?? 3000);
 
 const db = new pg.Pool({ connectionString: DATABASE_URL });
@@ -27,6 +30,13 @@ app.use(express.json());
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 app.use('/api/catalog', createCatalogRouter(db));
 app.use('/api/samples', createSamplesRouter(db));
+app.use('/api', createAssistantRouter());
+
+// En production, l'API sert aussi le front compilé (une seule adresse à donner au jury)
+const { WEB_DIST } = process.env;
+if (WEB_DIST && existsSync(WEB_DIST)) {
+  app.use(express.static(WEB_DIST));
+}
 
 app.get('/api/health', async (_req, res) => {
   const { rows } = await db.query('SELECT version()');
@@ -75,19 +85,9 @@ async function ask(question: string): Promise<string> {
   const data = await response.json();
   return data.choices[0].message.content;
 }
-// L'API de l'équipe Data/IA, derrière son tunnel ngrok. Le contrat : son Swagger (/docs)
+// Le service IA de l'équipe Data répond à partir de sa base de connaissances (RAG)
 async function askDataTeam(question: string): Promise<string> {
-  const response = await fetch(`${DATA_AI_URL}/answer`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-API-Key': DATA_AI_KEY },
-    body: JSON.stringify({ question }),
-    // Machine en veille, tunnel coupé : on abandonne au bout de 30 secondes
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) {
-    throw new Error(`IA Data : ${response.status} ${await response.text()}`);
-  }
-  const data = await response.json();
+  const data = await postDataAi<{ answer: string }>('/answer', { question });
   return data.answer;
 }
 

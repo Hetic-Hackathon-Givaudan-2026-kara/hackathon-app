@@ -40,6 +40,7 @@ export class PrototypeInterface {
   private requestedField: keyof LiveBrief | null = null;
   private voicePrefix = '';
   private busy = false;
+  private currentRecommendations: Recommendation[] = [];
 
   constructor(private readonly root: HTMLElement) {
     root.innerHTML = `
@@ -58,9 +59,9 @@ export class PrototypeInterface {
           </nav>
           <div class="recent-requests">
             <span class="sidebar-label">Récemment</span>
-            <button type="button" data-prompt="Je cherche un arôme fruits rouges pour une boisson protéinée en poudre">Arôme fruits rouges · boisson protéinée</button>
-            <button type="button" data-prompt="Nous développons une gamme de savons premium aux agrumes et au thé blanc">Savon premium · agrumes & thé blanc</button>
-            <button type="button" data-prompt="Je cherche un parfum floral boisé proche d’un ancien lancement">Fragrance florale · ancien lancement</button>
+            <button type="button" data-prompt="Je lance une boisson protéinée en poudre, je veux un goût gourmand qui masque le goût des protéines">Gourmand · boisson protéinée</button>
+            <button type="button" data-prompt="Je cherche un arôme pêche pour un thé glacé en bouteille, stérilisé UHT">Pêche · thé glacé UHT</button>
+            <button type="button" data-prompt="Une fragrance fraîche aux agrumes pour un gel douche">Agrumes · gel douche</button>
           </div>
           <div class="prototype-user">
             <span class="user-avatar">J</span>
@@ -361,6 +362,8 @@ export class PrototypeInterface {
 
       const promptButton = target.closest<HTMLButtonElement>('[data-prompt]');
       if (promptButton?.dataset.prompt) {
+        // Un exemple de la barre latérale démarre une nouvelle demande
+        if (promptButton.closest('.recent-requests')) this.reset();
         void this.sendMessage(promptButton.dataset.prompt);
         return;
       }
@@ -384,16 +387,14 @@ export class PrototypeInterface {
 
       const detailsButton = target.closest<HTMLButtonElement>('[data-details]');
       if (detailsButton?.dataset.details) {
-        const recommendation = this.recommendations.querySelector(
-          `.recommendation[data-reference="${CSS.escape(detailsButton.dataset.details)}"]`,
+        const item = this.currentRecommendations.find(
+          (recommendation) =>
+            recommendation.id === detailsButton.dataset.details,
         );
-        if (recommendation) {
-          this.appendMessage(
-            'assistant',
-            recommendation.textContent ??
-              'Détails de la référence indisponibles.',
-          );
-        }
+        this.appendMessage(
+          'assistant',
+          item?.details || item?.justification || 'Fiche indisponible.',
+        );
       }
     });
   }
@@ -452,6 +453,7 @@ export class PrototypeInterface {
   }
 
   private renderRecommendations(items: Recommendation[]): void {
+    this.currentRecommendations = items;
     this.recommendations.replaceChildren();
     items.forEach((item, index) => {
       const card = document.createElement('article');
@@ -473,8 +475,8 @@ export class PrototypeInterface {
       const details = document.createElement('div');
       details.className = 'recommendation-details';
       details.append(
-        detail('Prix indicatif', `${item.price} €/kg`),
-        detail('Volume minimum', `${item.minimumVolume} kg`),
+        detail('Prix indicatif', withUnit(item.price, '€/kg')),
+        detail('Volume minimum', withUnit(item.minimumVolume, 'kg')),
       );
 
       const actions = document.createElement('div');
@@ -685,4 +687,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
     : 'Une erreur inconnue est survenue.';
+}
+
+// « Sur devis » s'affiche tel quel ; une valeur chiffrée reçoit son unité
+function withUnit(value: string, unit: string): string {
+  return /^\d/.test(value) ? `${value} ${unit}` : value;
 }

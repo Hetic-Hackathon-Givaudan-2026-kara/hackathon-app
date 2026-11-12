@@ -5,7 +5,7 @@ FROM mcr.microsoft.com/devcontainers/typescript-node:24-trixie
 # Doit précéder tout apt-get pour être pris en compte.
 RUN sed -i 's|deb.debian.org|ftp.fr.debian.org|g' /etc/apt/sources.list.d/debian.sources
 
-# Client PostgreSQL (psql 17, comme le serveur)
+# Client PostgreSQL (psql 17, comme le serveur) et Python pour le service IA (ia/)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client \
+    && apt-get install -y --no-install-recommends postgresql-client python3-venv python3-pip \
     && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,5 @@
+# HTTPS automatique : Caddy obtient le certificat Let's Encrypt pour PUBLIC_HOST
+{$PUBLIC_HOST} {
+	encode gzip
+	reverse_proxy app:3000
+}
