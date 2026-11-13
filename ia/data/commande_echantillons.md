@@ -34,7 +34,7 @@ Après validation de l'échantillon, le client peut commander la référence en 
 - Quantité minimale : 5 kg pour un arôme liquide, 10 kg pour un arôme en poudre, 1 kg pour une fragrance.
 - Conditionnements : bidons de 5 et 25 kg (liquides), sacs de 10 et 25 kg (poudres), flacons de 1 kg et bidons de 5 kg (fragrances).
 - Délai de production : 3 à 4 semaines à compter de la confirmation de commande.
-- Prix indicatif : communiqué sur devis, selon la référence et le volume.
+- Prix : chaque fiche produit indique un prix indicatif en €/kg (fictif) ; le prix ferme est confirmé sur devis, selon la référence et le volume.
 
 ## Conditions de livraison (Incoterms)
 

@@ -7,29 +7,32 @@ donnée réelle de Givaudan.
 
 ## Fichiers du corpus
 
-| Fichier                    | Contenu                                                                                      | Nature                                                                                   |
-| -------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `catalogue_aromes.jsonl`   | 50 fiches produits (40 arômes, 10 fragrances), mêmes `ref_code` que la table `catalog_items` | Références fictives ; molécules, numéros FEMA, mentions UE et procédés issus des sources |
-| `guides_application.md`    | pH, traitement thermique, émulsions, poudres, masquage d'amertume, dosage                    | Synthèse de la littérature technique                                                     |
-| `reglementation.md`        | UE 1334/2008, allergènes, FEMA GRAS, Codex, IFRA, cosmétiques                                | Synthèse de textes réglementaires publics                                                |
-| `commande_echantillons.md` | Échantillons, statuts, quantités minimales, délais, Incoterms                                | Règles commerciales **fictives** (sauf Incoterms)                                        |
-| `evaluation.jsonl`         | 25 questions et éléments de réponse attendus                                                 | Jeu de test du RAG                                                                       |
+| Fichier                    | Contenu                                                                                            | Nature                                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `catalogue_aromes.jsonl`   | 80 fiches produits (61 arômes, 19 fragrances), copiées dans la table `catalog_items` à l'ingestion | Références fictives ; molécules, numéros FEMA, mentions UE et procédés issus des sources |
+| `guides_application.md`    | pH, traitement thermique, émulsions, poudres, masquage d'amertume, dosage                          | Synthèse de la littérature technique                                                     |
+| `reglementation.md`        | UE 1334/2008, allergènes, FEMA GRAS, Codex, IFRA, cosmétiques                                      | Synthèse de textes réglementaires publics                                                |
+| `commande_echantillons.md` | Échantillons, statuts, quantités minimales, délais, Incoterms                                      | Règles commerciales **fictives** (sauf Incoterms)                                        |
+| `evaluation.jsonl`         | 25 questions et éléments de réponse attendus                                                       | Jeu de test du RAG                                                                       |
 
 Le fichier `catalogue_aromes.jsonl` est produit par `ia/scripts/generer_catalogue.py` à partir de
-`data/raw_catalog.json`.
+`data/raw_catalog.json` (50 références) et des 30 variantes de `ia/scripts/catalogue_extension.py`, ajoutées pour
+offrir plusieurs vraies options par besoin courant. La naturalité d'un arôme est déduite de sa mention UE
+(`data/raw_catalog.json` marquait à tort l'ananas comme naturel). Présentation pour le jury :
+`docs/demo/jeux-de-donnees.md`.
 
 ## Ce qui est réel et ce qui est simulé
 
-| Élément                                                                  | Statut                                                                 |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Noms, `ref_code`, profils sensoriels des 50 références                   | Fictifs (repris de `data/raw_catalog.json`)                            |
-| Molécules caractéristiques de chaque profil                              | Réelles : composés connus de ces arômes [S02] [S09]                    |
-| Numéros FEMA des molécules                                               | Réels [S01] — à vérifier un par un avant publication (voir ci-dessous) |
-| Mentions d'étiquetage (« arôme naturel de X »…)                          | Règles réelles [S03], appliquées à des produits fictifs                |
-| Plages de pH, températures de procédés, dosages types                    | Ordres de grandeur réels [S08] [S09] [S10] [S16]                       |
-| Allergènes et seuils de déclaration                                      | Règles réelles [S05] [S12]                                             |
-| Conditionnements, quantités minimales, délais, gratuité des échantillons | **Fictifs**                                                            |
-| Statuts Demandé / Préparé / Expédié                                      | Repris de l'API SmartOrder (`openapi.yaml`)                            |
+| Élément                                                                                   | Statut                                                                 |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Noms, `ref_code`, profils sensoriels des 80 références                                    | Fictifs (50 repris de `data/raw_catalog.json`, 30 variantes ajoutées)  |
+| Molécules caractéristiques de chaque profil                                               | Réelles : composés connus de ces arômes [S02] [S09]                    |
+| Numéros FEMA des molécules                                                                | Réels [S01] — à vérifier un par un avant publication (voir ci-dessous) |
+| Mentions d'étiquetage (« arôme naturel de X »…)                                           | Règles réelles [S03], appliquées à des produits fictifs                |
+| Plages de pH, températures de procédés, dosages types                                     | Ordres de grandeur réels [S08] [S09] [S10] [S16]                       |
+| Allergènes et seuils de déclaration                                                       | Règles réelles [S05] [S12]                                             |
+| Prix indicatifs, conditionnements, quantités minimales, délais, gratuité des échantillons | **Fictifs**                                                            |
+| Statuts Demandé / Préparé / Expédié                                                       | Repris de l'API SmartOrder (`openapi.yaml`)                            |
 
 ## Références
 

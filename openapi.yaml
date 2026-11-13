@@ -14,6 +14,7 @@ tags:
   - name: Samples
   - name: Questions
   - name: Assistant
+  - name: Orders
 paths:
   /api/health:
     get:
@@ -86,6 +87,25 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
   /api/samples:
+    get:
+      tags: [Samples]
+      summary: Lister les 20 dernières demandes d'échantillon (page Suivi)
+      responses:
+        '200':
+          description: Demandes, avec le code et le nom de la référence.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: '#/components/schemas/SampleRequest'
+                    - type: object
+                      properties:
+                        reference_code: { type: string, nullable: true }
+                        reference_name: { type: string, nullable: true }
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [Samples]
       summary: Créer une demande d'échantillon
@@ -291,6 +311,78 @@ paths:
           $ref: '#/components/responses/AiUnavailable'
         '503':
           $ref: '#/components/responses/AiUnavailable'
+  /api/orders:
+    get:
+      tags: [Orders]
+      summary: Lister les 20 dernières commandes (page Suivi)
+      responses:
+        '200':
+          description: Commandes, avec le code et le nom de la référence.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Orders]
+      summary: Passer une commande de production
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reference_id, quantity_kg, packaging, shipping_address]
+              properties:
+                reference_id: { type: integer, minimum: 1 }
+                client_name: { type: string, maxLength: 100, nullable: true }
+                quantity_kg: { type: integer, minimum: 1 }
+                packaging: { type: string, example: 32 sacs de 25 kg }
+                shipping_address: { type: string }
+                internal_reference: { type: string, nullable: true }
+      responses:
+        '201':
+          description: Commande créée au statut Envoyée.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/orders/{id}/status:
+    patch:
+      tags: [Orders]
+      summary: Faire avancer le statut d'une commande (côté Givaudan)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/OrderStatus'
+      responses:
+        '200':
+          description: Statut mis à jour.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   parameters:
     SampleId:
@@ -347,13 +439,29 @@ components:
         justification: { type: string }
         price:
           type: string
-          description: Prix indicatif, ou « Sur devis ».
+          description: Prix indicatif en €/kg (ex. « 26 à 34 »), ou « Sur devis ».
         minimumVolume:
           type: string
           description: Quantité minimale de commande en kg.
         score:
           type: number
-          description: Similarité cosinus avec le brief.
+          description: Pertinence (similarité cosinus + bonus métier), plafonnée à 0,99.
+        details:
+          type: string
+          description: Fiche technique complète (bouton « Voir la fiche »).
+        catalogId:
+          type: integer
+          nullable: true
+          description: Identifiant catalog_items, pour demander un échantillon ou commander.
+        packaging:
+          type: string
+          description: Conditionnement proposé pour le volume du brief.
+        quantityKg:
+          type: integer
+          nullable: true
+        overBudget:
+          type: boolean
+          description: Prix indicatif au-dessus du prix cible du client.
     MatchResponse:
       type: object
       required: [recommendations, assistantMessage]
@@ -470,6 +578,34 @@ components:
           type: number
           nullable: true
           description: Score de similarité renvoyé par l'API (distance cosinus inversée).
+    OrderStatus:
+      type: string
+      enum: [Envoyée, Confirmée, Expédiée, Livrée]
+    Order:
+      type: object
+      required:
+        [
+          id,
+          reference_id,
+          quantity_kg,
+          packaging,
+          shipping_address,
+          status,
+          created_at,
+        ]
+      properties:
+        id: { type: integer }
+        reference_id: { type: integer }
+        reference_code: { type: string }
+        reference_name: { type: string }
+        client_name: { type: string, nullable: true }
+        quantity_kg: { type: integer }
+        packaging: { type: string }
+        shipping_address: { type: string }
+        internal_reference: { type: string, nullable: true }
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        created_at: { type: string, format: date-time }
     SampleStatus:
       type: string
       enum: [Demandé, Préparé, Expédié]

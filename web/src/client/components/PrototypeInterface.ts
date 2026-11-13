@@ -1,9 +1,14 @@
 import {
+  createOrder,
+  createSample,
+  listOrders,
+  listSamples,
   submitBriefAndMatch,
   type BriefMatchResponse,
   type LiveBrief,
   type Recommendation,
 } from '../services/api';
+import type { Order, SampleRequest } from '../types';
 import { SpeechInput } from '../services/speech';
 
 const emptyBrief = (): LiveBrief => ({
@@ -14,6 +19,14 @@ const emptyBrief = (): LiveBrief => ({
   allergenes: null,
   contraintes: null,
 });
+
+// Compte de démonstration (fictif) : l'adresse reste modifiable sur la page Commande
+const client = {
+  name: 'Julien — PME Boissons',
+  address: 'PME Boissons, 12 rue des Vergers, 69007 Lyon',
+};
+const orderSteps = ['Envoyée', 'Confirmée', 'Expédiée', 'Livrée'];
+const sampleSteps = ['Demandé', 'Préparé', 'Expédié', 'Reçu'];
 
 const briefLabels: Record<keyof LiveBrief, string> = {
   application: 'Application',
@@ -41,6 +54,11 @@ export class PrototypeInterface {
   private voicePrefix = '';
   private busy = false;
   private currentRecommendations: Recommendation[] = [];
+  /** Référence choisie pour la commande (échantillon demandé ou commande à renouveler). */
+  private selected: Recommendation | null = null;
+  private orderQuantity = 0;
+  private trackedOrders: Order[] = [];
+  private trackedSamples: SampleRequest[] = [];
 
   constructor(private readonly root: HTMLElement) {
     root.innerHTML = `
@@ -281,6 +299,7 @@ export class PrototypeInterface {
     });
     this.renderBrief(this.brief);
     this.bindEvents();
+    void this.renderSampleBanner();
   }
 
   private bindEvents(): void {
@@ -356,11 +375,22 @@ export class PrototypeInterface {
 
       const actionButton = target.closest<HTMLButtonElement>('[data-action]');
       if (actionButton?.dataset.action) {
-        this.handlePageAction(actionButton.dataset.action);
+        this.handlePageAction(actionButton.dataset.action, actionButton);
         return;
       }
 
       const promptButton = target.closest<HTMLButtonElement>('[data-prompt]');
+      if (promptButton?.dataset.prompt === 'Suivre mes échantillons') {
+        this.showPage('tracking');
+        return;
+      }
+      if (
+        promptButton?.dataset.prompt ===
+        'Recommander un parfum proche d’un ancien lancement'
+      ) {
+        void this.reorderLast();
+        return;
+      }
       if (promptButton?.dataset.prompt) {
         // Un exemple de la barre latérale démarre une nouvelle demande
         if (promptButton.closest('.recent-requests')) this.reset();
@@ -378,10 +408,12 @@ export class PrototypeInterface {
 
       const sampleButton = target.closest<HTMLButtonElement>('[data-sample]');
       if (sampleButton?.dataset.sample) {
-        this.appendMessage(
-          'assistant',
-          `Votre demande d’échantillon pour ${sampleButton.dataset.sample} est prête à être transmise à l’équipe Givaudan.`,
-        );
+        void this.requestSample(sampleButton);
+        return;
+      }
+
+      if (target.closest('.tracking-button')) {
+        this.showPage('tracking');
         return;
       }
 
@@ -454,6 +486,10 @@ export class PrototypeInterface {
 
   private renderRecommendations(items: Recommendation[]): void {
     this.currentRecommendations = items;
+    const count = this.root.querySelector('.recommendation-count');
+    if (count) {
+      count.textContent = `${items.length} référence${items.length > 1 ? 's' : ''}`;
+    }
     this.recommendations.replaceChildren();
     items.forEach((item, index) => {
       const card = document.createElement('article');
@@ -487,7 +523,7 @@ export class PrototypeInterface {
       detailButton.textContent = 'Voir la fiche';
       const sampleButton = document.createElement('button');
       sampleButton.type = 'button';
-      sampleButton.dataset.sample = item.name;
+      sampleButton.dataset.sample = item.id;
       sampleButton.textContent = 'Demander un échantillon';
       actions.append(detailButton, sampleButton);
       card.append(top, title, justification, details, actions);
@@ -565,30 +601,189 @@ export class PrototypeInterface {
             : link.dataset.view === page;
         link.classList.toggle('is-active', isActive);
       });
-    if (page === 'order') this.updateQuantity(0);
+    if (page === 'order') this.renderOrderPage();
+    if (page === 'tracking') void this.renderTracking();
   }
 
+  /** + / − : par contenant entier (sac, bidon), sans descendre sous le minimum de commande. */
   private updateQuantity(delta: number): void {
-    const quantity = this.root.querySelector<HTMLElement>('#order-quantity');
-    const display = this.root.querySelector<HTMLElement>('#quantity-display');
-    const summary = this.root.querySelector<HTMLElement>(
-      '[data-summary-quantity]',
+    if (!this.selected) return;
+    const container = containerSize(this.selected.packaging);
+    const minimum = Number(this.selected.minimumVolume) || container;
+    this.orderQuantity = Math.max(
+      minimum,
+      this.orderQuantity + delta * container,
     );
-    if (!quantity || !display || !summary) return;
-    let value = Number(quantity.textContent);
-    if (!Number.isFinite(value)) value = 0;
-    if (delta === 0 && !Number.isFinite(Number(quantity.textContent))) {
-      quantity.textContent = '[X]';
-      display.textContent = '[X]';
-      summary.textContent = '[X]';
+    const packaging = packagingFor(this.selected.packaging, this.orderQuantity);
+    const quantity = String(this.orderQuantity);
+    this.setText('#order-quantity', quantity);
+    this.setText('#quantity-display', quantity);
+    this.setText('[data-summary-quantity]', quantity);
+    this.setText('[data-value="format"]', packaging);
+    this.setText('[data-summary-format]', packaging);
+  }
+
+  private renderOrderPage(): void {
+    const item = this.selected;
+    const placeOrder = this.root.querySelector<HTMLButtonElement>(
+      '[data-action="place-order"]',
+    );
+    this.setText('#order-feedback', '');
+    if (!item) {
+      this.setText('.order-heading h1 span', 'une référence');
+      this.setText(
+        '#order-feedback',
+        'Choisissez d’abord une référence : demandez un échantillon depuis l’assistant, ou renouvelez une commande depuis le suivi.',
+      );
+      if (placeOrder) placeOrder.disabled = true;
       return;
     }
-    value = Math.max(1, value + delta);
-    const formatted =
-      quantity.textContent === '[X]' && delta === 0 ? '[X]' : String(value);
-    quantity.textContent = formatted;
-    display.textContent = formatted;
-    summary.textContent = formatted;
+    if (placeOrder) placeOrder.disabled = false;
+    this.setText('.page-breadcrumb span', `Mes demandes / ${item.name}`);
+    this.setText('.order-heading h1 span', item.name);
+    this.setText(
+      '.order-heading .order-status',
+      item.overBudget ? 'Au-dessus du prix cible' : 'Échantillon demandé',
+    );
+    this.setText(
+      '.order-detail-row:first-of-type strong',
+      `${item.name} · Réf. ${item.id}`,
+    );
+    this.setText('.order-summary h2', item.name);
+    this.setText('[data-value="address"]', client.address);
+    this.setText('[data-value="internal"]', 'Ex. : lancement printemps');
+    const container = containerSize(item.packaging);
+    const wanted = item.quantityKg ?? (Number(item.minimumVolume) || container);
+    this.orderQuantity = Math.ceil(wanted / container) * container;
+    this.updateQuantity(0);
+  }
+
+  private async placeOrder(): Promise<void> {
+    const item = this.selected;
+    if (!item?.catalogId) return;
+    const value = (field: string) =>
+      this.root.querySelector(`[data-value="${field}"]`)?.textContent?.trim() ??
+      '';
+    const internal = value('internal');
+    try {
+      const order = await createOrder({
+        reference_id: item.catalogId,
+        client_name: client.name,
+        quantity_kg: this.orderQuantity,
+        packaging: value('format'),
+        shipping_address: value('address'),
+        internal_reference:
+          internal && !internal.startsWith('Ex. :') ? internal : null,
+      });
+      this.setText(
+        '#order-feedback',
+        `Commande n° ${order.id} envoyée : ${order.quantity_kg} kg de ${order.reference_name} (${order.packaging}). Givaudan confirme le prix et la date de livraison.`,
+      );
+      window.setTimeout(() => this.showPage('tracking'), 1800);
+    } catch (error) {
+      this.setText(
+        '#order-feedback',
+        `La commande n’a pas pu être envoyée. ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  private async requestSample(button: HTMLButtonElement): Promise<void> {
+    const item = this.currentRecommendations.find(
+      (recommendation) => recommendation.id === button.dataset.sample,
+    );
+    if (!item?.catalogId) {
+      this.appendMessage(
+        'assistant',
+        'Cette référence n’est pas encore disponible à l’échantillonnage.',
+      );
+      return;
+    }
+    button.disabled = true;
+    try {
+      const sample = await createSample({
+        reference_id: item.catalogId,
+        client_name: client.name,
+        shipping_address: client.address,
+        quantity: 1,
+      });
+      this.selected = item;
+      button.textContent = 'Échantillon demandé ✓';
+      this.appendMessage(
+        'assistant',
+        `Échantillon n° ${sample.id} demandé : ${item.name} (réf. ${item.id}), livré à ${client.address}. Statut : ${sample.status ?? 'Demandé'}. Vous le suivez dans « Suivi », et vous pouvez déjà préparer la commande dans « Mes demandes ».`,
+      );
+      void this.renderSampleBanner();
+    } catch (error) {
+      button.disabled = false;
+      this.appendMessage(
+        'assistant',
+        `La demande d’échantillon n’a pas abouti. ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  private async reorderLast(): Promise<void> {
+    const [last] = await listOrders().catch(() => [] as Order[]);
+    if (!last) {
+      this.appendMessage(
+        'assistant',
+        'Vous n’avez pas encore passé de commande. Décrivez votre besoin et je vous propose des références.',
+      );
+      return;
+    }
+    this.selected = fromOrder(last);
+    this.showPage('order');
+  }
+
+  private async renderTracking(): Promise<void> {
+    const list = this.root.querySelector<HTMLElement>('.tracking-list');
+    if (!list) return;
+    let orders: Order[];
+    let samples: SampleRequest[];
+    try {
+      [orders, samples] = await Promise.all([listOrders(), listSamples()]);
+    } catch (error) {
+      list.innerHTML = `<article class="request-card"><h2>Suivi indisponible</h2><p>${escapeHtml(errorMessage(error))}</p></article>`;
+      return;
+    }
+    this.trackedOrders = orders;
+    this.trackedSamples = samples;
+    const cards = [
+      ...orders.map((order) => orderCard(order)),
+      ...samples.map((sample) => sampleCard(sample)),
+    ];
+    list.innerHTML = cards.length
+      ? cards.join('')
+      : '<article class="request-card"><div class="request-card-heading"><div><span class="request-eyebrow">Suivi</span><h2>Aucune demande pour le moment</h2></div></div></article>';
+    const selectedFilter =
+      this.root.querySelector<HTMLButtonElement>('[data-filter].is-selected')
+        ?.dataset.filter ?? 'all';
+    this.filterRequests(selectedFilter);
+  }
+
+  /** Bandeau « Échantillon en cours » de l'assistant : la dernière demande réelle. */
+  private async renderSampleBanner(): Promise<void> {
+    const banner = this.root.querySelector<HTMLElement>('.sample-tracking');
+    if (!banner) return;
+    const [last] = await listSamples().catch(() => [] as SampleRequest[]);
+    banner.hidden = !last;
+    if (!last) return;
+    this.setText(
+      '.sample-tracking strong',
+      `${last.reference_name ?? 'Échantillon'} · Réf. ${last.reference_code ?? last.reference_id}`,
+    );
+    const reached = sampleSteps.indexOf(last.status ?? 'Demandé');
+    banner
+      .querySelectorAll('.tracking-progress span')
+      .forEach((step, index) =>
+        step.classList.toggle('is-complete', index <= reached),
+      );
+  }
+
+  private setText(selector: string, text: string): void {
+    const element = this.root.querySelector<HTMLElement>(selector);
+    if (element) element.textContent = text;
   }
 
   private editOrderField(field: string): void {
@@ -635,31 +830,38 @@ export class PrototypeInterface {
       });
   }
 
-  private handlePageAction(action: string): void {
-    const feedback = this.root.querySelector<HTMLElement>('#order-feedback');
-    const trackingFeedback = this.root.querySelector<HTMLElement>(
-      '#tracking-action-status',
-    );
-    const sampleFeedback = this.root.querySelector<HTMLElement>(
-      '#feedback-confirmation',
-    );
-    if (action === 'place-order' && feedback) {
-      feedback.textContent =
-        'Votre commande est prête à être transmise. Prix et date seront confirmés par Givaudan.';
-    } else if (action === 'expert' && (feedback || trackingFeedback)) {
-      const activeFeedback = this.root.querySelector(
-        '.tracking-view:not([hidden])',
-      )
-        ? trackingFeedback
-        : feedback;
-      if (activeFeedback) {
-        activeFeedback.textContent =
-          'Votre interlocuteur Givaudan peut vous accompagner.';
+  private handlePageAction(action: string, button: HTMLElement): void {
+    const cardStatus = button
+      .closest('.request-card')
+      ?.querySelector<HTMLElement>('[role="status"]');
+    if (action === 'place-order') {
+      void this.placeOrder();
+    } else if (action === 'expert') {
+      const target =
+        cardStatus ?? this.root.querySelector<HTMLElement>('#order-feedback');
+      if (target) {
+        target.textContent = `Votre interlocuteur Givaudan vous rappelle sous 24 h ouvrées (${client.name}).`;
       }
     } else if (action === 'gesture') {
+      // « Recommander en un geste » : même référence, même quantité, même conditionnement
+      const order = this.trackedOrders.find(
+        (item) => String(item.id) === button.dataset.orderId,
+      );
+      if (order) this.selected = fromOrder(order);
       this.showPage('order');
-    } else if (action === 'feedback' && sampleFeedback) {
-      sampleFeedback.textContent = 'Merci pour votre retour !';
+    } else if (action === 'order-sample') {
+      const sample = this.trackedSamples.find(
+        (item) => String(item.id) === button.dataset.sampleId,
+      );
+      if (sample) {
+        this.selected =
+          this.currentRecommendations.find(
+            (item) => item.catalogId === sample.reference_id,
+          ) ?? fromSample(sample);
+      }
+      this.showPage('order');
+    } else if (action === 'feedback' && cardStatus) {
+      cardStatus.textContent = 'Merci pour votre retour !';
     }
   }
 }
@@ -692,4 +894,115 @@ function errorMessage(error: unknown): string {
 // « Sur devis » s'affiche tel quel ; une valeur chiffrée reçoit son unité
 function withUnit(value: string, unit: string): string {
   return /^\d/.test(value) ? `${value} ${unit}` : value;
+}
+
+function containerSize(packaging: string | undefined): number {
+  const match = packaging?.match(/(\d+) kg/g);
+  return match ? Number(match[match.length - 1].replace(' kg', '')) : 1;
+}
+
+/** « 32 sacs de 25 kg » recalculé pour une nouvelle quantité. */
+function packagingFor(packaging: string | undefined, quantity: number): string {
+  const size = containerSize(packaging);
+  const container = /bidon/i.test(packaging ?? '')
+    ? 'bidons'
+    : /flacon/i.test(packaging ?? '')
+      ? 'flacons'
+      : 'sacs';
+  return `${Math.ceil(quantity / size)} ${container} de ${size} kg`;
+}
+
+function fromOrder(order: Order): Recommendation {
+  return {
+    id: order.reference_code,
+    name: order.reference_name,
+    justification: '',
+    price: 'Sur devis',
+    minimumVolume: '',
+    catalogId: order.reference_id,
+    packaging: order.packaging,
+    quantityKg: order.quantity_kg,
+  };
+}
+
+function fromSample(sample: SampleRequest): Recommendation {
+  return {
+    id: sample.reference_code ?? String(sample.reference_id),
+    name: sample.reference_name ?? 'Référence',
+    justification: '',
+    price: 'Sur devis',
+    minimumVolume: '',
+    catalogId: sample.reference_id,
+    packaging: 'Sacs de 25 kg',
+    quantityKg: null,
+  };
+}
+
+function formatDate(value: string | null): string {
+  return value
+    ? new Date(value).toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'short',
+      })
+    : '';
+}
+
+function timeline(steps: string[], reached: number, notes: string[]): string {
+  return steps
+    .map(
+      (step, index) =>
+        `<li class="${index <= reached ? 'is-complete' : ''}"><span class="timeline-dot">${index <= reached ? '✓' : ''}</span><strong>${step}</strong>${notes[index] ? `<small>${escapeHtml(notes[index])}</small>` : ''}</li>`,
+    )
+    .join('');
+}
+
+function orderCard(order: Order): string {
+  const reached = orderSteps.indexOf(order.status);
+  const notes = [
+    `${formatDate(order.created_at)} · reçue par Givaudan`,
+    reached >= 1
+      ? 'Prix et date confirmés'
+      : 'Prix et date en cours de confirmation',
+    reached >= 2 ? 'Colis remis au transporteur' : 'Numéro de suivi à venir',
+    reached >= 3 ? 'Livrée' : 'Date confirmée par Givaudan',
+  ];
+  return `<article class="request-card" data-request-type="orders">
+    <div class="request-card-heading">
+      <div><span class="request-eyebrow">Commande · n° ${order.id}</span><h2>${escapeHtml(order.reference_name)} · ${order.quantity_kg} kg</h2></div>
+      <span class="order-status">${escapeHtml(order.status)}</span>
+    </div>
+    <ol class="request-timeline order-timeline">${timeline(orderSteps, reached, notes)}</ol>
+    <div class="request-actions">
+      <button class="contact-link" type="button" data-action="expert">♙&nbsp; Contacter mon interlocuteur</button>
+      <button class="gesture-button" type="button" data-action="gesture" data-order-id="${order.id}">＋&nbsp; Recommander en un geste</button>
+      <span class="tracking-action-status" role="status"></span>
+    </div>
+  </article>`;
+}
+
+function sampleCard(sample: SampleRequest): string {
+  const status = sample.status ?? 'Demandé';
+  const reached = sampleSteps.indexOf(status);
+  return `<article class="request-card sample-request-card" data-request-type="samples">
+    <div class="request-card-heading">
+      <div><span class="request-eyebrow">Échantillon · n° ${sample.id} · ${formatDate(sample.created_at)}</span><h2>${escapeHtml(sample.reference_name ?? 'Référence')}</h2></div>
+      <span class="order-status">${escapeHtml(status)}</span>
+    </div>
+    <ol class="request-timeline sample-timeline">${timeline(sampleSteps, reached, [])}</ol>
+    <div class="request-actions">
+      <button class="feedback-button" type="button" data-action="feedback">Donner mon avis</button>
+      <button class="gesture-button" type="button" data-action="order-sample" data-sample-id="${sample.id}">＋&nbsp; Commander cette référence</button>
+      <span class="feedback-confirmation" role="status"></span>
+    </div>
+  </article>`;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        char
+      ] ?? char,
+  );
 }

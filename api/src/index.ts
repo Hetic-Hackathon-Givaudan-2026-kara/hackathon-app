@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createAssistantRouter } from './routes/assistant.routes.js';
 import { createCatalogRouter } from './routes/catalog.routes.js';
+import { createOrdersRouter } from './routes/orders.routes.js';
 import { createSamplesRouter } from './routes/samples.routes.js';
 import { postDataAi } from './services/data-ai.service.js';
 
@@ -30,6 +31,7 @@ app.use(express.json());
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 app.use('/api/catalog', createCatalogRouter(db));
 app.use('/api/samples', createSamplesRouter(db));
+app.use('/api/orders', createOrdersRouter(db));
 app.use('/api', createAssistantRouter());
 
 // En production, l'API sert aussi le front compilé (une seule adresse à donner au jury)

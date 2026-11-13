@@ -7,7 +7,7 @@
     "web"
   ],
   "scripts": {
-    "dev": "concurrently -n ia,api,web -c magenta,blue,green \"npm run ia:dev\" \"npm run dev -w api\" \"API_PROXY_TARGET=http://localhost:3000 npm run dev -w web\"",
+    "dev": "concurrently -n ia,api,web -c magenta,blue,green \"npm run ia:dev\" \"CHOKIDAR_USEPOLLING=true npm run dev -w api\" \"API_PROXY_TARGET=http://localhost:3000 npm run dev -w web\"",
     "build": "npm run build --workspaces && tsc -p tsconfig.scripts.json",
     "lint": "eslint .",
     "format": "prettier --write . '!db/data'",

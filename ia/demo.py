@@ -45,72 +45,94 @@ def first(match: dict) -> str | None:
     return next(iter(ids(match)), None)
 
 
+GOURMANDS = {"aroma-spice-031", "aroma-spice-056", "aroma-spice-057", "aroma-dessert-036", "aroma-dessert-037",
+             "aroma-dessert-039", "aroma-dessert-051", "aroma-dessert-052", "aroma-dessert-053"}
+PECHES = {"aroma-fruit-011", "aroma-fruit-064", "aroma-fruit-065", "aroma-fruit-066", "aroma-fruit-012"}
+AGRUMES_FRAIS = {"fragrance-fresh-045", "fragrance-fresh-072", "fragrance-fresh-073", "fragrance-fresh-074",
+                 "fragrance-fresh-075", "fragrance-spice-050"}
+SANS_ALLERGENE = {"fragrance-fresh-075", "fragrance-fresh-076", "fragrance-musk-077", "fragrance-woody-042",
+                  "fragrance-woody-044", "fragrance-woody-049"}
+
+
+def all_in(expected: set[str]) -> Callable[[dict, dict], bool]:
+    """Les 3 propositions (pas seulement la 1re) correspondent au besoin."""
+    return lambda b, m: len(ids(m)) == 3 and set(ids(m)) <= expected
+
+
 SCENARIOS = [
     Scenario(
         title="Cas 1 — Boisson protéinée en poudre",
         persona="Julien, acheteur d'une PME boissons, ne connaît pas le catalogue",
-        proves="Comprend un besoin exprimé avec ses mots, pose les bonnes questions, applique les contraintes "
-               "(allergène, naturel) et explique ce qu'il écarte.",
+        proves="Comprend un besoin exprimé avec ses mots, et chaque réponse fait évoluer la sélection : "
+               "budget, allergène et exigence « naturel » sont appliqués et expliqués.",
         turns=[
             Turn("Je lance une boisson protéinée en poudre, je veux un goût gourmand qui masque le goût des protéines", [
                 ("application comprise : poudre", lambda b, m: "poudre" in (b["application"] or "").lower()),
                 ("profil compris : gourmand", lambda b, m: "gourmand" in (b["profil_olfactif"] or "").lower()),
-                ("pistes gourmandes en tête (chocolat, vanille ou caramel)",
-                 lambda b, m: first(m) in {"aroma-dessert-037", "aroma-spice-031", "aroma-dessert-036"}),
-                ("Caramel beurre salé proposé au départ", lambda b, m: "aroma-dessert-036" in ids(m)),
-                ("que des arômes (pas de fragrance)", lambda b, m: all(i.startswith("aroma-") for i in ids(m))),
+                ("les 3 propositions sont gourmandes", all_in(GOURMANDS)),
+                ("Vanille Bourbon en tête (masque les protéines)", lambda b, m: first(m) == "aroma-spice-031"),
+                ("masquant proposé en complément", lambda b, m: "Masquant protéines végétales" in m["assistantMessage"]),
                 ("demande ensuite le volume", lambda b, m: "volume" in m["assistantMessage"].lower()),
             ]),
-            Turn("800 kg", [("volume enregistré : 800 kg", lambda b, m: b["volume"] == "800 kg")]),
-            Turn("environ 30 €/kg", [("prix cible enregistré", lambda b, m: "30" in (b["prix_cible"] or ""))]),
+            Turn("800 kg", [
+                ("volume enregistré : 800 kg", lambda b, m: b["volume"] == "800 kg"),
+                ("conditionnement calculé : 32 sacs de 25 kg", lambda b, m: "32 sacs de 25 kg" in m["assistantMessage"]),
+            ]),
+            Turn("environ 30 €/kg", [
+                ("prix cible enregistré", lambda b, m: "30" in (b["prix_cible"] or "")),
+                ("Chocolat noir (dans le budget) passe devant la Vanille", lambda b, m: first(m) == "aroma-dessert-037"),
+                ("Vanille signalée au-dessus du prix cible", lambda b, m: "au-dessus : Vanille Bourbon" in m["assistantMessage"]),
+            ]),
             Turn("pas de lait", [
                 ("allergène compris : sans lait", lambda b, m: "lait" in (b["allergenes"] or "").lower()),
-                ("Caramel beurre salé retiré des propositions", lambda b, m: "aroma-dessert-036" not in ids(m)),
-                ("retrait expliqué : contient du lait",
-                 lambda b, m: "Caramel beurre salé (contient : lait)" in m["assistantMessage"]),
+                ("Chocolat au lait retiré et expliqué",
+                 lambda b, m: "aroma-dessert-052" not in ids(m) and "Chocolat au lait (contient : lait)" in m["assistantMessage"]),
+                ("toujours 3 propositions gourmandes", all_in(GOURMANDS)),
             ]),
             Turn("naturel obligatoire", [
                 ("contrainte enregistrée : naturel", lambda b, m: "naturel" in (b["contraintes"] or "")),
-                ("uniquement des arômes naturels proposés",
+                ("uniquement des arômes naturels",
                  lambda b, m: all("Étiquetage UE : Arôme naturel" in r.get("details", "") for r in m["recommendations"])),
-                ("contraintes confirmées au client (naturel, sans lait)",
-                 lambda b, m: "naturel" in m["assistantMessage"] and "sans lait" in m["assistantMessage"]),
-                ("brief complet", lambda b, m: "complet" in m["assistantMessage"]),
+                ("arôme de synthèse écarté et expliqué", lambda b, m: "arôme de synthèse, non naturel" in m["assistantMessage"]),
+                ("Caramel doux naturel (sans lait) entre dans la sélection", lambda b, m: "aroma-dessert-051" in ids(m)),
+                ("brief complet, invitation à demander un échantillon", lambda b, m: "échantillon" in m["assistantMessage"]),
             ]),
         ],
     ),
     Scenario(
         title="Cas 2 — Thé glacé stérilisé UHT",
         persona="Une marque de thés glacés, contrainte de procédé industriel",
-        proves="Raisonne comme un technicien : un procédé UHT (135-150 °C) détruit les notes fragiles, "
-               "l'assistant privilégie un arôme stable à la chaleur et le justifie par la fiche.",
+        proves="Raisonne comme un technicien : un procédé UHT (135-150 °C) détruit les notes fragiles ; "
+               "les 3 pêches proposées sont stables à la chaleur et au format liquide.",
         turns=[
             Turn("Je cherche un arôme pêche pour un thé glacé en bouteille, stérilisé UHT", [
                 ("contrainte de procédé détectée : UHT", lambda b, m: "UHT" in (b["contraintes"] or "")),
-                ("meilleure piste : Pêche blanche (aroma-fruit-011)", lambda b, m: first(m) == "aroma-fruit-011"),
-                ("conseil sur la tenue à la chaleur (UHT)",
+                ("les 3 propositions sont des pêches", all_in(PECHES)),
+                ("toutes stables en UHT",
+                 lambda b, m: all("Stable en pasteurisation et en UHT" in r.get("details", "") for r in m["recommendations"])),
+                ("toutes au format prêt à boire",
+                 lambda b, m: all("Format : Prête à boire" in r.get("details", "") for r in m["recommendations"])),
+                ("conseil sur la tenue à la chaleur",
                  lambda b, m: "Stable en pasteurisation et en UHT" in m["assistantMessage"]),
-                ("format prêt à boire privilégié",
-                 lambda b, m: m["recommendations"] and "Prête à boire" in m["recommendations"][0].get("details", "")),
             ]),
         ],
     ),
     Scenario(
         title="Cas 3 — Fragrance pour gel douche",
         persona="Un fabricant de cosmétiques (autre métier que l'alimentaire)",
-        proves="Bascule seul vers les fragrances, donne le dosage d'un produit rincé, et connaît la "
+        proves="Bascule seul vers les fragrances, propose 3 notes agrumes fraîches, puis connaît la "
                "réglementation : les agrumes contiennent du limonène, allergène à déclarer.",
         turns=[
             Turn("Une fragrance fraîche aux agrumes pour un gel douche", [
                 ("bascule vers les fragrances", lambda b, m: all(i.startswith("fragrance-") for i in ids(m))),
-                ("Néroli méditerranéen (hespéridé) proposé", lambda b, m: "fragrance-fresh-045" in ids(m)),
+                ("les 3 propositions sont fraîches / hespéridées", all_in(AGRUMES_FRAIS)),
             ]),
             Turn("Sans allergène à déclarer sur l'étiquette, c'est possible ?", [
                 ("contrainte comprise : sans allergène à déclarer",
                  lambda b, m: "sans allergène" in (b["allergenes"] or "").lower()),
-                ("Néroli écarté, limonène expliqué",
-                 lambda b, m: "fragrance-fresh-045" not in ids(m) and "Limonène" in m["assistantMessage"]),
-                ("propose des alternatives sans allergène à déclarer", lambda b, m: len(ids(m)) >= 1),
+                ("agrumes écartés, limonène expliqué",
+                 lambda b, m: "Limonène" in m["assistantMessage"] and not set(ids(m)) & {"fragrance-fresh-072", "fragrance-fresh-045"}),
+                ("3 alternatives sans allergène à déclarer", all_in(SANS_ALLERGENE)),
             ]),
         ],
     ),

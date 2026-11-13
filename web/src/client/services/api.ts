@@ -1,7 +1,9 @@
 import mockData from '../../data/mock.json';
 import type {
   CatalogSearchResponse,
+  CreateOrderRequest,
   CreateSampleRequest,
+  Order,
   HealthResponse,
   Qualification,
   SampleRequest,
@@ -24,6 +26,14 @@ export interface Recommendation {
   minimumVolume: string;
   /** Fiche technique complète renvoyée par le service IA. */
   details?: string;
+  /** Identifiant catalogue, nécessaire pour demander un échantillon ou commander. */
+  catalogId?: number | null;
+  /** Conditionnement proposé pour le volume du brief (ex. « 32 sacs de 25 kg »). */
+  packaging?: string;
+  /** Quantité proposée pour la commande, en kg. */
+  quantityKg?: number | null;
+  /** Prix indicatif au-dessus du prix cible du client. */
+  overBudget?: boolean;
 }
 
 export interface BriefMatchResponse {
@@ -116,6 +126,22 @@ export async function createSample(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(sample),
+  });
+}
+
+export async function listSamples(): Promise<SampleRequest[]> {
+  return request<SampleRequest[]>('/api/samples');
+}
+
+export async function listOrders(): Promise<Order[]> {
+  return request<Order[]>('/api/orders');
+}
+
+export async function createOrder(order: CreateOrderRequest): Promise<Order> {
+  return request<Order>('/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(order),
   });
 }
 

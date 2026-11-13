@@ -6,6 +6,7 @@ Swagger : http://localhost:8000/docs — lancement : npm run ia:dev
 from __future__ import annotations
 
 import difflib
+import math
 import re
 import unicodedata
 from typing import Annotated, Any
@@ -76,6 +77,10 @@ class Recommendation(BaseModel):
     minimumVolume: str
     score: float
     details: str = Field("", description="Fiche technique complète, affichée par « Voir la fiche »")
+    catalogId: int | None = Field(None, description="Identifiant catalog_items, pour demander un échantillon")
+    packaging: str = Field("", description="Conditionnement proposé pour le volume du brief")
+    quantityKg: int | None = Field(None, description="Quantité proposée pour la commande (kg)")
+    overBudget: bool = Field(False, description="Prix indicatif au-dessus du prix cible du client")
 
 
 class MatchResponse(BaseModel):
@@ -395,9 +400,35 @@ Ne décris que ce qui est écrit dans la fiche : si le produit ne correspond pas
 n'affirme pas le contraire. En français. Réponds uniquement avec l'objet JSON."""
 
 
-def minimum_volume(meta: dict) -> str:
+def minimum_volume(meta: dict) -> int | None:
     m = re.search(r"minimale de commande (\d+) kg", meta.get("conditionnement", ""))
-    return m.group(1) if m else "Sur devis"
+    return int(m.group(1)) if m else None
+
+
+def parse_kg(text: str | None) -> float | None:
+    """« 800 kg », « 1,5 tonne », « 2 t », « 500 litres » (densité ≈ 1) → kilogrammes."""
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(kg|kilos?|tonnes?|t\b|litres?|l\b)?", normalize(text or ""))
+    if not m:
+        return None
+    value = float(m.group(1).replace(",", "."))
+    return value * 1000 if (m.group(2) or "").startswith("t") else value
+
+
+def parse_price(text: str | None) -> float | None:
+    m = re.search(r"(\d+(?:[.,]\d+)?)", text or "")
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def packaging_plan(meta: dict, volume_kg: float | None) -> str:
+    """Conditionnement proposé : le plus grand contenant de la fiche, en nombre d'unités."""
+    sizes = sorted({int(n) for n in re.findall(r"(\d+) kg", meta.get("conditionnement", "").split(";")[0])})
+    if not sizes:
+        return meta.get("conditionnement", "")
+    container = "sacs" if "Sacs" in meta.get("conditionnement", "") else "bidons"
+    if not volume_kg:
+        return f"{container.capitalize()} de {' ou '.join(map(str, sizes))} kg"
+    size = sizes[-1]
+    return f"{math.ceil(volume_kg / size)} {container} de {size} kg"
 
 
 def fallback_justification(meta: dict) -> str:
@@ -421,7 +452,7 @@ def exclusion_reason(meta: dict, category: str, wants_natural: bool, wants_no_al
                      excluded_allergens: set[str]) -> str | None:
     """Raison pour laquelle une fiche ne respecte pas le brief, ou None si elle convient."""
     if wants_natural and not meta.get("naturel"):
-        return "arôme de synthèse, non naturel"
+        return "arôme de synthèse, non naturel" if category == "Flavor" else "composition non naturelle"
     declared = fiche_allergens(meta)
     if wants_no_allergen and declared:
         if category == "Fragrance":
@@ -437,7 +468,7 @@ def valid_justification(text: str | None, row: dict, terms: set[str]) -> str | N
     if not text or len(text) > 260 or re.search(r"(?:aroma|fragrance)-[a-z]+-\d{3}", text):
         return None
     fiche = normalize(row["content"])
-    claimed = {w[:4] for w in re.findall(r"[a-z]{4,}", normalize(text))}
+    claimed = {stem(w) for w in re.findall(r"[a-z]{4,}", normalize(text))}
     if any(term in claimed and term not in fiche for term in terms):
         return None
     return text
@@ -448,9 +479,65 @@ def fiche_allergens(meta: dict) -> str:
     return "" if text.startswith(("aucun", "sans allergene")) else text
 
 
+# --- Pertinence : le profil demandé, avec le vocabulaire du métier --------------------
+
+# Un mot du client élargi aux termes des fiches qui y répondent
+SYNONYMS = {
+    "gourmand": ["gourmand", "vanille", "caramel", "chocolat", "cacao", "noisette", "praline", "miel", "biscuit"],
+    "agrumes": ["agrume", "citron", "orange", "bergamote", "pamplemousse", "yuzu", "mandarine", "hesperide"],
+    "rouges": ["fruit rouge", "fraise", "framboise", "cassis", "cerise", "myrtille"],
+    "exotique": ["tropical", "mangue", "passion", "ananas", "goyave", "litchi", "coco"],
+    "tropical": ["tropical", "mangue", "passion", "ananas", "goyave", "litchi", "coco"],
+    "fraiche": ["frais", "fraicheur", "hesperide", "aquatique", "marine", "agrume"],
+    "frais": ["frais", "fraicheur", "hesperide", "aquatique", "marine", "agrume"],
+    "fraicheur": ["frais", "fraicheur", "hesperide", "aquatique", "marine", "agrume"],
+    "boise": ["bois", "cedre", "santal", "vetiver", "patchouli"],
+    "floral": ["floral", "fleur", "rose", "jasmin", "pivoine", "neroli", "lavande"],
+    "fleuri": ["floral", "fleur", "rose", "jasmin", "pivoine", "neroli", "lavande"],
+    "propre": ["propre", "musc", "coton", "linge"],
+    "peche": ["peche", "nectarine"],
+    "chocolat": ["chocolat", "cacao"],
+    "masque": ["masque", "masquant", "amertume", "carton", "attenue"],
+    "masquer": ["masque", "masquant", "amertume", "carton", "attenue"],
+}
+PROFILE_STOPWORDS = {"gout", "gouts", "saveur", "odeur", "note", "notes", "profil", "plutot", "assez", "tres",
+                     "avec", "pour", "sans", "dans", "aux", "des", "une", "qui", "que", "leger", "legere",
+                     "arome", "aromes", "fragrance", "parfum", "type", "style", "naturel", "naturelle",
+                     "fruit", "fruits"}
+
+
+def stem(word: str) -> str:
+    """Racine d'un mot (« vanillee » → « vanil ») ; une expression reste entière."""
+    return word if " " in word or len(word) <= 5 else word[:5]
+
+
+def profile_concepts(profile: str | None) -> list[list[str]]:
+    """Chaque mot significatif du profil devient un concept : lui-même, ou ses synonymes métier."""
+    concepts = []
+    for word in re.findall(r"[a-z]{4,}", normalize(profile or "")):
+        if word in PROFILE_STOPWORDS:
+            continue
+        key = next((k for k in SYNONYMS if stem(k) == stem(word)), None)
+        concepts.append(SYNONYMS[key] if key else [word])
+    return concepts
+
+
+def descriptive_text(row: dict) -> str:
+    meta = row["metadata"]
+    return normalize(" ".join([
+        row["section"], meta.get("famille", ""), meta.get("famille_olfactive", ""),
+        meta.get("profil_sensoriel") or meta.get("profil_olfactif") or "",
+        " ".join(meta.get("points_attention", [])), " ".join(meta.get("matieres_cles", [])),
+    ]))
+
+
+def concept_hits(concepts: list[list[str]], text: str) -> int:
+    return sum(1 for terms in concepts if any(stem(t) in text for t in terms))
+
+
 @app.post("/match", response_model=MatchResponse, tags=["assistant"], dependencies=[Auth])
 def match(body: MatchRequest) -> MatchResponse:
-    """Recommande trois références du catalogue pour le brief et prépare la réponse de l'assistant."""
+    """Recommande jusqu'à trois références qui correspondent vraiment au brief."""
     brief = body.brief
     context_text = " ".join(filter(None, [brief.application, brief.profil_olfactif, brief.contraintes]))
     if not context_text:
@@ -466,35 +553,51 @@ def match(body: MatchRequest) -> MatchResponse:
     excluded_allergens = set() if "aucun" in allergen_brief else {
         normalize(label) for word, label in ALLERGEN_TERMS.items() if re.search(rf"\b{word}", allergen_brief)
     }
+    volume_kg = parse_kg(brief.volume)
+    target_price = parse_price(brief.prix_cible)
+    concepts = profile_concepts(brief.profil_olfactif)
+    application_terms = {stem(w) for w in re.findall(r"[a-z]{4,}", normalize(brief.application or ""))
+                         if w not in STOPWORDS}
 
     with db() as conn:
-        candidates = run_search(conn, context_text, 12, doc_types=["fiche_produit"],
+        candidates = run_search(conn, context_text, 30, doc_types=["fiche_produit"],
                                 where="metadata->>'categorie' = %s", params=[category])
         guides = run_search(conn, context_text, 2, doc_types=["guide", "reglementation"])
+        catalog_ids = {r["ref_code"]: r["id"] for r in conn.execute(
+            "SELECT ref_code, id FROM catalog_items WHERE ref_code = ANY(%s)",
+            [[c["ref_code"] for c in candidates]]).fetchall()}
 
-    # Racines (4 lettres) des mots significatifs du brief : « fraîche » retrouve « frais »
-    terms = {w[:4] for w in re.findall(r"[a-z]{4,}", normalize(f"{brief.application} {brief.profil_olfactif}"))
-             if w not in STOPWORDS}
-    # 1. Classement hybride : similarité vectorielle + bonus métier
+    # 1. Score de pertinence : sens (vecteurs) + profil + application + contraintes techniques
     scored = []
     for row in candidates:
         meta = row["metadata"]
-        bonus = 0.05 if wanted_format and meta.get("format_application") == wanted_format else 0
-        haystack = normalize(" ".join([
-            row["section"], meta.get("famille", ""), meta.get("famille_olfactive", ""),
-            meta.get("profil_sensoriel") or meta.get("profil_olfactif") or "",
-            " ".join(meta.get("applications_suggerees", [])),
-        ]))
-        bonus += min(sum(1 for term in terms if term in haystack), 3) * 0.04
-        # Procédé à haute température : on favorise les arômes stables à la chaleur
-        if needs_heat_stability and meta.get("tenue_thermique", "").startswith("Stable"):
-            bonus += 0.04
-        row["relevance"] = round(min(row["score"] + bonus, 1.0), 4)
+        row["profile_hits"] = concept_hits(concepts, descriptive_text(row))
+        applications = normalize(" ".join(meta.get("applications_suggerees", [])))
+        app_hits = sum(1 for t in application_terms if t in applications)
+        bonus = 0.07 * min(row["profile_hits"], 3) + 0.03 * min(app_hits, 2)
+        if wanted_format and meta.get("format_application"):
+            # Un arôme liquide ne convient pas à un mélange sec, et inversement
+            bonus += 0.05 if meta["format_application"] == wanted_format else -0.06
+        if needs_heat_stability:
+            tenue = meta.get("tenue_thermique", "")
+            bonus += 0.05 if tenue.startswith("Stable") else -0.05 if tenue.startswith("Fragile") else 0
+        row["over_budget"] = bool(target_price and meta.get("prix_min_eur_kg", 0) > target_price)
+        if row["over_budget"]:
+            bonus -= 0.08
+        row["relevance"] = round(max(min(row["score"] + bonus, 0.99), 0.0), 4)
         scored.append(row)
     scored.sort(key=lambda item: item["relevance"], reverse=True)
 
-    # 2. Contraintes du client : on écarte, et on explique les références qui auraient été proposées
-    #    (parmi les 5 pistes les plus proches, celles que le client aurait pu voir)
+    # 2. Un masquant n'est pas un goût : il est conseillé en complément, pas classé parmi les arômes
+    complement = next((r for r in scored if r["metadata"].get("famille") == "Masquant"
+                       and re.search(r"masqu|amertume|proteine", norm)), None)
+    scored = [r for r in scored if r["metadata"].get("famille") != "Masquant"]
+
+    # 3. Hors profil : une référence qui ne partage aucun concept du profil demandé n'est pas proposée
+    if concepts and any(r["profile_hits"] for r in scored):
+        scored = [r for r in scored if r["profile_hits"]]
+
+    # 4. Contraintes du client : on écarte, et on explique (parmi les pistes que le client aurait vues)
     top: list[dict] = []
     discarded: list[str] = []
     for position, row in enumerate(scored):
@@ -519,20 +622,26 @@ def match(body: MatchRequest) -> MatchResponse:
         for j in generated.get("justifications", [])
         if isinstance(j, dict) and is_grounded(j.get("texte", ""), sources_text)
     }
+    concept_stems = {stem(t) for terms in concepts for t in terms}
 
-    recommendations = [
-        Recommendation(
+    recommendations = []
+    for row in top:
+        meta = row["metadata"]
+        moq = minimum_volume(meta)
+        recommendations.append(Recommendation(
             id=row["ref_code"],
             name=row["section"],
-            justification=valid_justification(justifications.get(row["ref_code"]), row, terms)
-            or fallback_justification(row["metadata"]),
-            price="Sur devis",
-            minimumVolume=minimum_volume(row["metadata"]),
+            justification=valid_justification(justifications.get(row["ref_code"]), row, concept_stems)
+            or fallback_justification(meta),
+            price=f"{meta['prix_min_eur_kg']} à {meta['prix_max_eur_kg']}" if meta.get("prix_min_eur_kg") else "Sur devis",
+            minimumVolume=str(moq) if moq else "Sur devis",
             score=row["relevance"],
             details=row["content"],
-        )
-        for row in top
-    ]
+            catalogId=catalog_ids.get(row["ref_code"]),
+            packaging=packaging_plan(meta, volume_kg),
+            quantityKg=int(volume_kg) if volume_kg else moq,
+            overBudget=row["over_budget"],
+        ))
 
     next_field = next((f for f in BRIEF_FIELDS if getattr(brief, f) is None), None)
     if not recommendations:
@@ -541,16 +650,32 @@ def match(body: MatchRequest) -> MatchResponse:
     elif next_field:
         closing = FOLLOWUPS[next_field]
     else:
-        closing = f"Votre brief est complet : voici {len(recommendations)} références à explorer."
+        closing = ("Votre brief est complet. Demandez un échantillon de la référence qui vous intéresse : "
+                   "vous pourrez ensuite la commander depuis « Mes demandes ».")
 
     parts = []
     if recommendations:
         best = recommendations[0]
         parts.append(f"Meilleure piste : {best.name} (réf. {best.id}). {best.justification}")
+        if len(recommendations) > 1:
+            others = " ; ".join(f"{r.name} ({short_reason(r, top[i + 1])})"
+                                for i, r in enumerate(recommendations[1:]))
+            parts.append(f"Autres options : {others}.")
+        if concepts and len(recommendations) < 3:
+            parts.append(f"Seules {len(recommendations)} référence(s) du catalogue correspondent vraiment "
+                         f"à ce profil : je ne complète pas avec des références hors sujet.")
         parts.append(f"Conseil technique : {technical_advice(top[0]['metadata'], needs_heat_stability)}")
+        if complement and not exclusion_reason(complement["metadata"], category, wants_natural,
+                                               wants_no_allergen, excluded_allergens):
+            parts.append(f"En complément : {complement['section']} (réf. {complement['ref_code']}), "
+                         f"{complement['metadata']['profil_sensoriel'][0].lower()}"
+                         f"{complement['metadata']['profil_sensoriel'][1:]}")
+        if volume_kg or target_price:
+            parts.append(order_summary(recommendations, top, volume_kg, target_price))
         respected = []
         if wants_natural:
-            respected.append("arômes naturels uniquement (mention UE « arôme naturel »)")
+            respected.append("naturel uniquement" if category == "Fragrance"
+                             else "arômes naturels uniquement (mention UE « arôme naturel »)")
         if excluded_allergens:
             respected.append((brief.allergenes or "").strip().lower())
         if wants_no_allergen:
@@ -574,6 +699,34 @@ def match(body: MatchRequest) -> MatchResponse:
         assistantMessage=message,
         sources=[to_source(r) for r in top + guides],
     )
+
+
+def short_reason(rec: Recommendation, row: dict) -> str:
+    """Ce qui distingue une option secondaire : format, naturalité, prix."""
+    meta = row["metadata"]
+    bits = [meta.get("format_application", "").lower() or meta.get("famille_olfactive", "").lower()]
+    bits.append("naturel" if meta.get("naturel") else "synthèse, plus économique")
+    bits.append(f"{rec.price} €/kg")
+    return ", ".join(b for b in bits if b)
+
+
+def order_summary(recs: list[Recommendation], rows: list[dict], volume_kg: float | None,
+                  target_price: float | None) -> str:
+    best, meta = recs[0], rows[0]["metadata"]
+    lines = []
+    if volume_kg:
+        moq = minimum_volume(meta)
+        moq_txt = f" (minimum de commande {moq} kg respecté)" if moq and volume_kg >= moq else (
+            f" (attention : en dessous du minimum de commande de {moq} kg)" if moq else "")
+        lines.append(f"pour {int(volume_kg)} kg de {best.name}, prévoir {best.packaging}{moq_txt}")
+    if target_price:
+        within = [r.name for r in recs if not r.overBudget]
+        above = [f"{r.name} ({r.price} €/kg)" for r in recs if r.overBudget]
+        if within:
+            lines.append(f"dans votre prix cible de {target_price:g} €/kg : {', '.join(within)}")
+        if above:
+            lines.append(f"au-dessus : {', '.join(above)}")
+    return "Commande : " + " ; ".join(lines) + ". Prix indicatifs, confirmés sur devis."
 
 
 if __name__ == "__main__":

@@ -108,6 +108,28 @@ def main() -> None:
                     for c, v in zip(chunks, vectors)
                 ],
             )
+        # Catalogue utilisé par les échantillons et les commandes (routes Express)
+        fiches = [(c, v) for c, v in zip(chunks, vectors) if c["doc_type"] == "fiche_produit"]
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO catalog_items
+                  (ref_code, name, category, application_type, sensory_notes, is_natural, embedding)
+                VALUES (%s, %s, %s, %s, %s, %s, %s::vector)
+                ON CONFLICT (ref_code) DO UPDATE SET
+                  name = EXCLUDED.name, category = EXCLUDED.category,
+                  application_type = EXCLUDED.application_type,
+                  sensory_notes = EXCLUDED.sensory_notes, is_natural = EXCLUDED.is_natural,
+                  embedding = EXCLUDED.embedding
+                """,
+                [
+                    (c["ref_code"], c["section"], c["metadata"]["famille"],
+                     c["metadata"].get("format_application", "Parfumerie fonctionnelle"),
+                     c["metadata"].get("profil_sensoriel") or c["metadata"].get("profil_olfactif"),
+                     bool(c["metadata"].get("naturel")), rag.to_vector(v))
+                    for c, v in fiches
+                ],
+            )
         counts = conn.execute(
             "SELECT doc_type, count(*) AS n FROM knowledge_chunks GROUP BY doc_type ORDER BY doc_type"
         ).fetchall()

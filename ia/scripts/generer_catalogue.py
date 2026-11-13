@@ -8,7 +8,8 @@ mêmes ref_code). Chaque fiche est enrichie de données techniques plausibles, c
 - pH, procédés thermiques, formes galéniques : [S08] [S09] [S10] [S16] ;
 - fragrances : IFRA [S11], allergènes cosmétiques UE [S12], roue des familles [S14].
 
-Les valeurs commerciales (conditionnement, délais, quantités minimales) sont fictives.
+Les variantes ajoutées (plusieurs options par besoin) sont dans catalogue_extension.py.
+Les valeurs commerciales (prix indicatifs, conditionnement, délais, quantités minimales) sont fictives.
 
 Usage : python ia/scripts/generer_catalogue.py
 """
@@ -17,6 +18,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+
+from catalogue_extension import (
+    ALLERGENES_EXTRA,
+    EXTRA_ITEMS,
+    EXTRA_MOLECULES,
+    FLAVORS_EXTRA,
+    FRAGRANCES_EXTRA,
+    price_for,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "data" / "raw_catalog.json"
@@ -294,6 +304,18 @@ FRAGRANCES: dict[str, tuple[str, list[str], list[str], list[str]]] = {
 }
 
 
+M.update(EXTRA_MOLECULES)
+FLAVORS.update(FLAVORS_EXTRA)
+FRAGRANCES.update(FRAGRANCES_EXTRA)
+ALLERGENES.update(ALLERGENES_EXTRA)
+
+
+def price_fields(ref: str, natural: bool, powder: bool, fragrance: bool) -> dict:
+    low, high = price_for(ref, natural, powder, fragrance)
+    return {"prix_min_eur_kg": low, "prix_max_eur_kg": high,
+            "prix_indicatif": f"{low} à {high} €/kg (indicatif, confirmé sur devis)"}
+
+
 def flavor_record(item: dict) -> dict:
     ref = item["ref_code"]
     molecules, tenue, mention, applications, attention = FLAVORS[ref]
@@ -334,7 +356,8 @@ def flavor_record(item: dict) -> dict:
         "famille": famille,
         "format_application": item["application_type"],
         "profil_sensoriel": item["sensory_notes"],
-        "naturel": item["is_natural"],
+        # La mention réglementaire fait foi (raw_catalog.json marque à tort l'ananas « naturel »)
+        "naturel": mention.startswith("Arôme naturel"),
         "mention_etiquetage_ue": mention,
         "molecules_cles": [{"nom": M[m][0], "fema": M[m][1]} for m in molecules],
         "forme": forme,
@@ -348,6 +371,7 @@ def flavor_record(item: dict) -> dict:
         "conservation": conservation,
         "conditionnement": conditionnement,
         "echantillon": echantillon,
+        **price_fields(ref, item["is_natural"], not rtd, fragrance=False),
         "donnees_simulees": True,
         "sources": ["S01", "S02", "S03", "S05", "S08", "S09", "S10"] + ([] if rtd else ["S16"]),
     }
@@ -389,6 +413,7 @@ def fragrance_record(item: dict) -> dict:
         "conservation": "24 mois à l'abri de la lumière et de la chaleur, flacon bien fermé.",
         "conditionnement": "Flacons de 1 kg et bidons de 5 kg ; quantité minimale de commande 1 kg.",
         "echantillon": "Flacon de 30 g, gratuit, expédié sous 5 jours ouvrés avec la fiche de données de sécurité.",
+        **price_fields(ref, item["is_natural"], False, fragrance=True),
         "donnees_simulees": True,
         "sources": ["S11", "S12", "S14"],
     }
@@ -397,7 +422,7 @@ def fragrance_record(item: dict) -> dict:
 
 
 def render_flavor(r: dict) -> str:
-    molecules = ", ".join(f"{m['nom']} (FEMA {m['fema']})" for m in r["molecules_cles"])
+    molecules = ", ".join(f"{m['nom']} (FEMA {m['fema']})" for m in r["molecules_cles"]) or "composition propriétaire"
     lines = [
         f"Fiche produit {r['ref_code']} — {r['nom']} (arôme, famille {r['famille']}).",
         f"Format : {r['format_application']}. Forme : {r['forme'].rstrip('.')}.",
@@ -414,6 +439,7 @@ def render_flavor(r: dict) -> str:
     if r["points_attention"]:
         lines.append("Points d'attention : " + " ".join(r["points_attention"]))
     lines += [
+        f"Prix indicatif : {r['prix_indicatif']}.",
         f"Conservation : {r['conservation']}",
         f"Conditionnement : {r['conditionnement']}",
         f"Échantillon : {r['echantillon']}",
@@ -431,6 +457,7 @@ def render_fragrance(r: dict) -> str:
         f"Conformité : {r['conformite']}",
         f"Allergènes : {r['allergenes']}",
         f"Applications suggérées : {', '.join(r['applications_suggerees'])}.",
+        f"Prix indicatif : {r['prix_indicatif']}.",
         f"Conservation : {r['conservation']}",
         f"Conditionnement : {r['conditionnement']}",
         f"Échantillon : {r['echantillon']}",
@@ -438,7 +465,7 @@ def render_fragrance(r: dict) -> str:
 
 
 def main() -> None:
-    items = json.loads(SOURCE.read_text(encoding="utf-8"))
+    items = json.loads(SOURCE.read_text(encoding="utf-8")) + EXTRA_ITEMS
     records = [
         fragrance_record(i) if i["ref_code"].startswith("fragrance-") else flavor_record(i)
         for i in items

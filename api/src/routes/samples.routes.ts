@@ -89,6 +89,19 @@ export function createSamplesRouter(db: Pool) {
     response.status(201).json(rows[0]);
   });
 
+  // Suivi : les demandes avec le nom et le code de la référence
+  router.get('/', async (_request, response) => {
+    const { rows } = await db.query(
+      `SELECT s.id, s.reference_id, s.client_name, s.shipping_address, s.quantity, s.status,
+              s.created_at, c.ref_code AS reference_code, c.name AS reference_name
+         FROM sample_requests s
+         LEFT JOIN catalog_items c ON c.id = s.reference_id
+        ORDER BY s.id DESC
+        LIMIT 20`,
+    );
+    response.json(rows);
+  });
+
   router.get('/:id', async (request, response) => {
     const id = parseId(request.params.id);
     if (id === null) {

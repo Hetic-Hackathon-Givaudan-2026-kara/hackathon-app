@@ -25,6 +25,17 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
   embed_model TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS catalog_items (
+  id SERIAL PRIMARY KEY,
+  ref_code VARCHAR(50) UNIQUE NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  category VARCHAR(50) NOT NULL,
+  application_type VARCHAR(100) NOT NULL,
+  sensory_notes TEXT NOT NULL,
+  is_natural BOOLEAN DEFAULT true,
+  embedding vector({config.EMBED_DIMENSIONS}),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 
