@@ -5,9 +5,7 @@ import YAML from 'yamljs';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createAssistantRouter } from './routes/assistant.routes.js';
-import { createCatalogRouter } from './routes/catalog.routes.js';
-import { createOrdersRouter } from './routes/orders.routes.js';
-import { createSamplesRouter } from './routes/samples.routes.js';
+import { createFlowRouter } from './routes/flow.routes.js';
 import { postDataAi } from './services/data-ai.service.js';
 
 // En dev, la configuration vient de api/.env ; en production, de l'hébergeur
@@ -29,9 +27,9 @@ const openApiDocument = YAML.load(
 );
 app.use(express.json());
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
-app.use('/api/catalog', createCatalogRouter(db));
-app.use('/api/samples', createSamplesRouter(db));
-app.use('/api/orders', createOrdersRouter(db));
+// Parcours client : demande, propositions, échantillon, commande, suivi
+app.use('/api', createFlowRouter(db));
+// Ancien parcours conversationnel (/api/brief, /api/match), utilisé par npm run demo:check
 app.use('/api', createAssistantRouter());
 
 // En production, l'API sert aussi le front compilé (une seule adresse à donner au jury)
@@ -42,7 +40,7 @@ if (WEB_DIST && existsSync(WEB_DIST)) {
 
 app.get('/api/health', async (_req, res) => {
   const { rows } = await db.query('SELECT version()');
-  res.json({ status: 'ok', db: rows[0].version });
+  res.json({ status: 'ok', db: rows[0].version, ai: Boolean(DATA_AI_URL) });
 });
 
 app.get('/api/questions', async (_req, res) => {

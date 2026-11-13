@@ -6,6 +6,7 @@ Swagger : http://localhost:8000/docs — lancement : npm run ia:dev
 from __future__ import annotations
 
 import difflib
+import json
 import math
 import re
 import unicodedata
@@ -17,6 +18,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 import config
+import flavors
 import rag
 
 if not config.API_KEY:
@@ -727,6 +729,90 @@ def order_summary(recs: list[Recommendation], rows: list[dict], volume_kg: float
         if above:
             lines.append(f"au-dessus : {', '.join(above)}")
     return "Commande : " + " ; ".join(lines) + ". Prix indicatifs, confirmés sur devis."
+
+
+# --- Parcours client (écran de référence) : critères et proximité sémantique --------
+
+
+class CriteriaRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000,
+                      examples=["Un arôme vanille naturel pour une boisson protéinée en poudre"])
+    families: list[str] = Field(..., description="Familles connues du catalogue")
+    applications: list[str] = Field(..., description="Applications connues du catalogue")
+
+
+class CriteriaResponse(BaseModel):
+    family: str | None = None
+    format: str | None = None
+    natural: bool | None = None
+    application: str | None = None
+    custom: bool = False
+
+
+CRITERIA_PROMPT = """Tu extrais deux critères de la demande d'arôme alimentaire d'un acheteur B2B.
+- family : la famille de goût demandée, parmi la liste des familles. Un mot vague comme « gourmand »,
+  « fruité » ou « original » ne désigne pas une famille : mets null.
+- application : le produit fini du client, parmi la liste des applications ; null si aucune ne correspond.
+N'invente rien : une information absente de la demande vaut null. Réponds uniquement avec l'objet JSON."""
+
+
+CRITERIA_EXAMPLES = [
+    ("Un goût gourmand pour un yaourt", {"family": None, "application": "produit laitier"}),
+    ("Une note de fruits des bois pour un smoothie", {"family": "fruits rouges", "application": "jus et smoothie"}),
+    ("Quelque chose d'exotique pour une boisson énergisante",
+     {"family": "fruits tropicaux", "application": "boisson énergisante"}),
+    ("Un arôme pour notre nouvelle gamme", {"family": None, "application": None}),
+]
+
+
+@app.post("/criteria", response_model=CriteriaResponse, tags=["parcours"], dependencies=[Auth])
+def criteria(body: CriteriaRequest) -> CriteriaResponse:
+    """Qwen lit la demande libre ; la famille qu'il propose n'est retenue que si la recherche
+    vectorielle la confirme (les fiches les plus proches de la demande sont de cette famille)."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "family": {"enum": [*body.families, None]},
+            "application": {"enum": [*body.applications, None]},
+        },
+        "required": ["family", "application"],
+    }
+    messages = [{"role": "system", "content": CRITERIA_PROMPT + f"\nFamilles : {body.families}"
+                 f"\nApplications : {body.applications}"}]
+    for text, answer in CRITERIA_EXAMPLES:
+        messages += [{"role": "user", "content": text},
+                     {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)}]
+    messages.append({"role": "user", "content": body.text})
+    raw = rag.chat_json(messages, schema) or {}
+
+    family = raw.get("family") if raw.get("family") in body.families else None
+    if family:
+        with db() as conn:
+            nearest = run_search(conn, body.text, 3, doc_types=["fiche_produit"],
+                                 where="metadata->>'categorie' = 'Flavor'")
+        nearest_families = {flavors.family_for(r["metadata"] | {"nom": r["section"]}) for r in nearest}
+        if family not in nearest_families:
+            family = None  # le modèle et la recherche ne concordent pas : on posera la question
+    return CriteriaResponse(
+        family=family,
+        application=raw.get("application") if raw.get("application") in body.applications else None,
+    )
+
+
+class SimilarityRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    codes: list[str] = Field(..., max_length=200, description="Codes des fiches à comparer")
+
+
+@app.post("/similarity", response_model=dict[str, float], tags=["parcours"], dependencies=[Auth])
+def similarity(body: SimilarityRequest) -> dict[str, float]:
+    """Proximité sémantique (cosinus, 1 = identique) entre la demande et chaque fiche (RAG pgvector)."""
+    if not body.codes:
+        return {}
+    with db() as conn:
+        rows = run_search(conn, body.text, len(body.codes), doc_types=["fiche_produit"],
+                          where="ref_code = ANY(%s)", params=[body.codes])
+    return {r["ref_code"]: r["score"] for r in rows}
 
 
 if __name__ == "__main__":

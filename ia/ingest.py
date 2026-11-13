@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
 import config
+import flavors
 import rag
 
 MARKDOWN_DOCS = {
@@ -130,6 +132,27 @@ def main() -> None:
                     for c, v in fiches
                 ],
             )
+        # Parcours client : tables (idempotent) et catalogue d'arômes de l'écran de demande
+        schema = Path(__file__).resolve().parents[1] / "db" / "init" / "003-commandes.sql"
+        conn.execute(schema.read_text(encoding="utf-8"))
+        rows = [r for r in (flavors.flavor_row(c["metadata"] | {"nom": c["section"]}) for c, _ in fiches) if r]
+        with conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO flavors (code, name, family, notes, is_natural, formats, applications,
+                                     strengths, packagings, description, source)
+                VALUES (%(code)s, %(name)s, %(family)s, %(notes)s, %(is_natural)s, %(formats)s,
+                        %(applications)s, %(strengths)s, %(packagings)s, %(description)s, %(source)s)
+                ON CONFLICT (code) DO UPDATE SET
+                  name = EXCLUDED.name, family = EXCLUDED.family, notes = EXCLUDED.notes,
+                  is_natural = EXCLUDED.is_natural, formats = EXCLUDED.formats,
+                  applications = EXCLUDED.applications, strengths = EXCLUDED.strengths,
+                  packagings = EXCLUDED.packagings, description = EXCLUDED.description,
+                  source = EXCLUDED.source
+                """,
+                rows,
+            )
+        print(f"Catalogue du parcours client : {len(rows)} arômes")
         counts = conn.execute(
             "SELECT doc_type, count(*) AS n FROM knowledge_chunks GROUP BY doc_type ORDER BY doc_type"
         ).fetchall()

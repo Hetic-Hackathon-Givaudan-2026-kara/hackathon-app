@@ -1,216 +1,313 @@
 openapi: 3.0.3
 info:
-  title: Givaudan SmartOrder API
-  version: 1.0.0
-  description: >-
-    API de SmartOrder pour qualifier un brief aromatique, rechercher des
-    références dans le catalogue et gérer les demandes d'échantillons.
-servers:
-  - url: http://localhost:3000
-    description: Environnement local
-tags:
-  - name: System
-  - name: Catalog
-  - name: Samples
-  - name: Questions
-  - name: Assistant
-  - name: Orders
+  title: 'Givaudan SmartOrder API'
+  description: "Spécification du contrat d'interface de la plateforme de commande intelligente B2B.\nRègle d'or : l'API ne calcule ni prix ni délai. Ils sont toujours confirmés par Givaudan.\nLe catalogue de démonstration est synthétique et sourcé (ia/data/SOURCES.md) ; l'intelligence vient du service IA (ia/, Qwen 2.5 + pgvector).\n"
+  version: 1.1.0
 paths:
   /api/health:
     get:
-      tags: [System]
-      summary: Vérifier l'état de l'API et de PostgreSQL
+      summary: "Vérification de l'état de l'API"
       responses:
         '200':
-          description: API opérationnelle
+          description: 'API opérationnelle'
+          content:
+            application/json:
+              example:
+                status: ok
+                db: 'PostgreSQL 17'
+                ai: false
+  /api/client:
+    get:
+      summary: 'Client connecté (démo, Julien de PME Boissons)'
+      responses:
+        '200':
+          description: 'Le client'
           content:
             application/json:
               schema:
-                type: object
-                required: [status, db]
-                properties:
-                  status:
-                    type: string
-                    enum: [ok]
-                  db:
-                    type: string
-                    description: Version renvoyée par PostgreSQL.
-              example:
-                status: ok
-                db: PostgreSQL 17
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/catalog/search:
+                $ref: '#/components/schemas/Client'
+  /api/assistant/analyze:
     post:
-      tags: [Catalog]
-      summary: Qualifier un brief et rechercher des références
-      description: >-
-        Qualifie le brief aromatique et, s'il est complet, effectue une
-        recherche vectorielle par similarité cosinus dans le catalogue
-        pgvector. Avec action `skip`, la qualification fournie est réutilisée
-        et le modèle de qualification n'est pas rappelé. Une qualification
-        incomplète renvoie des résultats nuls sans lancer la recherche.
+      summary: 'Comprend la demande et renvoie la prochaine question'
+      description: "Envoyer `text` pour une nouvelle demande, ou `criteria` + `answer` pour répondre à une question.\n`answer.value` à null signifie « Ignorer cette question ».\n La lecture par règles est complétée par Qwen (service IA, POST /criteria) ; la famille proposée par le modèle n’est retenue que si la recherche vectorielle la confirme."
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              oneOf:
-                - $ref: '#/components/schemas/CatalogSearchRequest'
-                - $ref: '#/components/schemas/CatalogSearchSkipRequest'
-            examples:
-              normal:
-                summary: Recherche normale
-                value:
-                  query: Une vanille crémeuse pour une boisson prête à boire
-                  category: flavors
-              skip:
-                summary: Continuer sans répondre à la question d'affinage
-                value:
-                  query: Une vanille crémeuse pour une boisson prête à boire
-                  action: skip
-                  qualification:
-                    category: Flavor
-                    application: boisson prête à boire
-                    profile_tags: [vanille, crémeux]
-                    is_complete: false
-                    followup_question: Quelle tolérance thermique est requise ?
+              type: object
+              properties:
+                text:
+                  type: string
+                  example: 'Un arôme fruits rouges naturel pour ma boisson protéinée'
+                criteria:
+                  $ref: '#/components/schemas/Criteria'
+                answer:
+                  type: object
+                  properties:
+                    key:
+                      $ref: '#/components/schemas/QuestionKey'
+                    value:
+                      type: string
+                      nullable: true
+                      example: poudre
       responses:
         '200':
-          description: Qualification et jusqu'à deux références correspondantes.
+          description: 'Critères compris, précision et prochaine question'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CatalogSearchResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/samples:
-    get:
-      tags: [Samples]
-      summary: Lister les 20 dernières demandes d'échantillon (page Suivi)
+                $ref: '#/components/schemas/Analysis'
+  /api/catalog/search:
+    post:
+      summary: 'Recherche de références par langage naturel et critères'
+      description: "Jusqu'à 3 références, avec des raisons tirées de la fiche. `expert` vaut true si aucune ne convient. Le classement ajoute la proximité sémantique entre la demande et chaque fiche (recherche vectorielle pgvector du service IA ia/)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  example: 'vanille crémeuse pour boisson'
+                criteria:
+                  $ref: '#/components/schemas/Criteria'
       responses:
         '200':
-          description: Demandes, avec le code et le nom de la référence.
+          description: 'Liste de références proposées'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  criteria:
+                    $ref: '#/components/schemas/Criteria'
+                  references:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Proposal'
+                  expert:
+                    type: boolean
+                  scanned:
+                    type: integer
+                    description: 'Nombre de fiches parcourues'
+                  summary:
+                    $ref: '#/components/schemas/ExpertSummary'
+  '/api/catalog/{code}':
+    get:
+      summary: "Fiche d'une référence"
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            example: aroma-fruit-061
+      responses:
+        '200':
+          description: 'La fiche'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Flavor'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/requests:
+    get:
+      summary: 'Demandes du client (échantillons et relais expert)'
+      responses:
+        '200':
+          description: "Les demandes, les plus récentes d'abord"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  allOf:
-                    - $ref: '#/components/schemas/SampleRequest'
-                    - type: object
-                      properties:
-                        reference_code: { type: string, nullable: true }
-                        reference_name: { type: string, nullable: true }
-        '500':
-          $ref: '#/components/responses/InternalError'
+                  $ref: '#/components/schemas/Request'
     post:
-      tags: [Samples]
-      summary: Créer une demande d'échantillon
-      description: Crée une demande pour une référence existante du catalogue.
+      summary: "Demande d'échantillon ou relais vers un expert"
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              additionalProperties: false
-              required: [reference_id, shipping_address]
+              required:
+                - kind
+                - need
               properties:
-                reference_id:
-                  type: integer
-                  minimum: 1
-                  description: Identifiant de la référence catalogue.
-                client_name:
+                kind:
                   type: string
-                  nullable: true
-                  maxLength: 100
-                shipping_address:
+                  enum:
+                    - sample
+                    - expert
+                need:
                   type: string
-                  minLength: 1
-                quantity:
+                flavorId:
                   type: integer
-                  minimum: 1
-                  default: 1
-            example:
-              reference_id: 12
-              client_name: Camille Martin
-              shipping_address: 10 rue des Arômes, 75001 Paris, France
-              quantity: 2
+                  description: 'Obligatoire pour un échantillon'
+                criteria:
+                  $ref: '#/components/schemas/Criteria'
+                address:
+                  type: string
       responses:
         '201':
-          description: Demande d'échantillon créée.
+          description: 'Demande créée'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SampleRequest'
+                $ref: '#/components/schemas/Request'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/samples/{id}:
+  '/api/requests/{id}':
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
     get:
-      tags: [Samples]
-      summary: Récupérer une demande et son statut
-      parameters:
-        - $ref: '#/components/parameters/SampleId'
+      summary: 'Une demande et son historique de statuts'
       responses:
         '200':
-          description: Détails et avancement de la demande.
+          description: 'La demande'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SampleRequest'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+                $ref: '#/components/schemas/Request'
         '404':
           $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/samples/{id}/status:
     patch:
-      tags: [Samples]
-      summary: Mettre à jour le statut d'une demande
-      description: Opération de suivi réservée à l'équipe ADV.
-      parameters:
-        - $ref: '#/components/parameters/SampleId'
+      summary: "Avis du client sur l'échantillon reçu"
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              additionalProperties: false
-              required: [status]
               properties:
-                status:
-                  $ref: '#/components/schemas/SampleStatus'
-            example:
-              status: Préparé
+                feedback:
+                  type: array
+                  items:
+                    type: string
+                  example:
+                    - 'Le goût me convient'
       responses:
         '200':
-          description: Demande mise à jour.
+          description: 'La demande mise à jour'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SampleRequest'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+                $ref: '#/components/schemas/Request'
         '404':
           $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/questions:
-    get:
-      tags: [Questions]
-      summary: Lister les dix dernières questions
+  '/api/requests/{id}/advance':
+    post:
+      summary: "Démo — simule l'étape suivante côté Givaudan"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
       responses:
         '200':
-          description: Historique des questions et réponses.
+          description: 'Statut avancé'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/orders:
+    get:
+      summary: 'Commandes du client'
+      responses:
+        '200':
+          description: "Les commandes, les plus récentes d'abord"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+    post:
+      summary: "Commande d'une référence (prix et date confirmés ensuite par Givaudan)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - flavorId
+                - quantityKg
+                - packaging
+                - address
+              properties:
+                flavorId:
+                  type: integer
+                requestId:
+                  type: integer
+                  description: "Échantillon validé à l'origine de la commande"
+                quantityKg:
+                  type: number
+                  minimum: 0
+                  exclusiveMinimum: true
+                packaging:
+                  type: string
+                  example: '25 kg'
+                address:
+                  type: string
+                internalRef:
+                  type: string
+      responses:
+        '201':
+          description: 'Commande créée'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  '/api/orders/{id}':
+    get:
+      summary: 'Une commande et son historique de statuts'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'La commande'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  '/api/orders/{id}/advance':
+    post:
+      summary: "Démo — simule l'étape suivante côté Givaudan"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Statut avancé'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/questions:
+    get:
+      tags:
+        - Questions
+      summary: 'Lister les dix dernières questions'
+      responses:
+        '200':
+          description: 'Historique des questions et réponses.'
           content:
             application/json:
               schema:
@@ -220,8 +317,9 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
     post:
-      tags: [Questions]
-      summary: Poser une question au service IA configuré
+      tags:
+        - Questions
+      summary: 'Poser une question au service IA configuré'
       requestBody:
         required: true
         content:
@@ -229,14 +327,15 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [question]
+              required:
+                - question
               properties:
                 question:
                   type: string
                   minLength: 1
       responses:
         '201':
-          description: Question traitée et enregistrée.
+          description: 'Question traitée et enregistrée.'
           content:
             application/json:
               schema:
@@ -247,18 +346,18 @@ paths:
           $ref: '#/components/responses/InternalError'
   /api/brief:
     post:
-      tags: [Assistant]
-      summary: Mettre à jour le brief à partir d'un message du client
-      description: >-
-        Délègue au service IA (ia/, FastAPI) l'extraction des informations du
-        brief. Le message répond au premier champ encore vide du brief.
+      tags:
+        - Assistant
+      summary: "Mettre à jour le brief à partir d'un message du client"
+      description: "Délègue au service IA (ia/, FastAPI) l'extraction des informations du brief. Le message répond au premier champ encore vide du brief."
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [message]
+              required:
+                - message
               properties:
                 message:
                   type: string
@@ -266,10 +365,10 @@ paths:
                 brief:
                   $ref: '#/components/schemas/LiveBrief'
             example:
-              message: Un arôme vanille naturel pour une boisson protéinée en poudre
+              message: 'Un arôme vanille naturel pour une boisson protéinée en poudre'
       responses:
         '200':
-          description: Brief mis à jour.
+          description: 'Brief mis à jour.'
           content:
             application/json:
               schema:
@@ -282,25 +381,24 @@ paths:
           $ref: '#/components/responses/AiUnavailable'
   /api/match:
     post:
-      tags: [Assistant]
-      summary: Recommander des références pour un brief
-      description: >-
-        Recherche sémantique (pgvector) dans les fiches produits du service IA,
-        filtrée par catégorie, format, naturalité et allergènes, puis
-        justification et conseil rédigés par le LLM à partir des sources.
+      tags:
+        - Assistant
+      summary: 'Recommander des références pour un brief'
+      description: 'Recherche sémantique (pgvector) dans les fiches produits du service IA, filtrée par catégorie, format, naturalité et allergènes, puis justification et conseil rédigés par le LLM à partir des sources.'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [brief]
+              required:
+                - brief
               properties:
                 brief:
                   $ref: '#/components/schemas/LiveBrief'
       responses:
         '200':
-          description: Jusqu'à trois recommandations et le message de l'assistant.
+          description: "Jusqu'à trois recommandations et le message de l'assistant."
           content:
             application/json:
               schema:
@@ -311,200 +409,393 @@ paths:
           $ref: '#/components/responses/AiUnavailable'
         '503':
           $ref: '#/components/responses/AiUnavailable'
-  /api/orders:
-    get:
-      tags: [Orders]
-      summary: Lister les 20 dernières commandes (page Suivi)
-      responses:
-        '200':
-          description: Commandes, avec le code et le nom de la référence.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Order'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Orders]
-      summary: Passer une commande de production
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [reference_id, quantity_kg, packaging, shipping_address]
-              properties:
-                reference_id: { type: integer, minimum: 1 }
-                client_name: { type: string, maxLength: 100, nullable: true }
-                quantity_kg: { type: integer, minimum: 1 }
-                packaging: { type: string, example: 32 sacs de 25 kg }
-                shipping_address: { type: string }
-                internal_reference: { type: string, nullable: true }
-      responses:
-        '201':
-          description: Commande créée au statut Envoyée.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Order'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/orders/{id}/status:
-    patch:
-      tags: [Orders]
-      summary: Faire avancer le statut d'une commande (côté Givaudan)
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer, minimum: 1 }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [status]
-              properties:
-                status:
-                  $ref: '#/components/schemas/OrderStatus'
-      responses:
-        '200':
-          description: Statut mis à jour.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
 components:
-  parameters:
-    SampleId:
-      name: id
-      in: path
-      required: true
-      description: Identifiant entier positif de la demande.
-      schema:
-        type: integer
-        minimum: 1
   responses:
-    BadRequest:
-      description: Requête invalide ou champs non conformes.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
     NotFound:
-      description: Ressource introuvable.
+      description: Introuvable
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: 'Données manquantes ou invalides'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     InternalError:
-      description: Erreur interne du serveur.
+      description: 'Erreur interne du serveur.'
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     AiUnavailable:
-      description: Service IA non configuré, injoignable ou en erreur.
+      description: 'Service IA non configuré, injoignable ou en erreur.'
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    QuestionKey:
+      type: string
+      enum:
+        - family
+        - format
+        - natural
+        - application
+    Criteria:
+      type: object
+      properties:
+        family:
+          type: string
+          example: 'fruits rouges'
+        format:
+          type: string
+          enum:
+            - poudre
+            - liquide
+        natural:
+          type: boolean
+          description: 'true : naturel exigé ; false : peu importe'
+        application:
+          type: string
+          example: 'boisson protéinée'
+        notes:
+          type: array
+          items:
+            type: string
+        custom:
+          type: boolean
+          description: 'Création sur mesure'
+          relais: expert
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionKey'
+    Question:
+      type: object
+      properties:
+        key:
+          $ref: '#/components/schemas/QuestionKey'
+        label:
+          type: string
+        hint:
+          type: string
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+              label:
+                type: string
+              detail:
+                type: string
+    Analysis:
+      type: object
+      properties:
+        criteria:
+          $ref: '#/components/schemas/Criteria'
+        precision:
+          type: integer
+          minimum: 0
+          maximum: 100
+        question:
+          allOf:
+            - $ref: '#/components/schemas/Question'
+          nullable: true
+        progress:
+          type: object
+          properties:
+            remaining:
+              type: integer
+            total:
+              type: integer
+    Flavor:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        family:
+          type: string
+        notes:
+          type: array
+          items:
+            type: string
+        is_natural:
+          type: boolean
+        formats:
+          type: array
+          items:
+            type: string
+            enum:
+              - poudre
+              - liquide
+        applications:
+          type: array
+          items:
+            type: string
+        strengths:
+          type: array
+          items:
+            type: string
+        packagings:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        source:
+          type: string
+    Proposal:
+      type: object
+      properties:
+        flavor:
+          $ref: '#/components/schemas/Flavor'
+        score:
+          type: integer
+        reasons:
+          type: array
+          items:
+            type: string
+          description: 'Tirées de la fiche uniquement'
+        best:
+          type: boolean
+    ExpertSummary:
+      type: object
+      properties:
+        need:
+          type: string
+        product:
+          type: string
+        constraints:
+          type: string
+    StatusEvent:
+      type: object
+      properties:
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Request:
+      type: object
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum:
+            - sample
+            - expert
+        need:
+          type: string
+        criteria:
+          $ref: '#/components/schemas/Criteria'
+        flavor_id:
+          type: integer
+          nullable: true
+        flavor_code:
+          type: string
+          nullable: true
+        flavor_name:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        status:
+          type: string
+          description: 'sample : requested, prepared, shipped, received — expert : sent, in_progress, answered'
+        feedback:
+          type: array
+          items:
+            type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusEvent'
+          nullable: true
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+        request_id:
+          type: integer
+          nullable: true
+        flavor_id:
+          type: integer
+        flavor_code:
+          type: string
+        flavor_name:
+          type: string
+        quantity_kg:
+          type: string
+          example: '25.00'
+        packaging:
+          type: string
+        address:
+          type: string
+        internal_ref:
+          type: string
+          nullable: true
+        status:
+          type: string
+          description: 'sent, confirmed, shipped, delivered'
+        created_at:
+          type: string
+          format: date-time
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusEvent'
+          nullable: true
+    Client:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        company:
+          type: string
+        email:
+          type: string
+        address:
+          type: string
     LiveBrief:
       type: object
       properties:
-        application: { type: string, nullable: true }
-        profil_olfactif: { type: string, nullable: true }
-        volume: { type: string, nullable: true }
-        prix_cible: { type: string, nullable: true }
-        allergenes: { type: string, nullable: true }
-        contraintes: { type: string, nullable: true }
+        application:
+          type: string
+          nullable: true
+        profil_olfactif:
+          type: string
+          nullable: true
+        volume:
+          type: string
+          nullable: true
+        prix_cible:
+          type: string
+          nullable: true
+        allergenes:
+          type: string
+          nullable: true
+        contraintes:
+          type: string
+          nullable: true
     Recommendation:
       type: object
-      required: [id, name, justification, price, minimumVolume]
+      required:
+        - id
+        - name
+        - justification
+        - price
+        - minimumVolume
       properties:
         id:
           type: string
-          description: ref_code de la référence.
-        name: { type: string }
-        justification: { type: string }
+          description: 'ref_code de la référence.'
+        name:
+          type: string
+        justification:
+          type: string
         price:
           type: string
-          description: Prix indicatif en €/kg (ex. « 26 à 34 »), ou « Sur devis ».
+          description: 'Prix indicatif en €/kg (ex. « 26 à 34 »), ou « Sur devis ».'
         minimumVolume:
           type: string
-          description: Quantité minimale de commande en kg.
+          description: 'Quantité minimale de commande en kg.'
         score:
           type: number
-          description: Pertinence (similarité cosinus + bonus métier), plafonnée à 0,99.
+          description: 'Pertinence (similarité cosinus + bonus métier), plafonnée à 0,99.'
         details:
           type: string
-          description: Fiche technique complète (bouton « Voir la fiche »).
+          description: 'Fiche technique complète (bouton « Voir la fiche »).'
         catalogId:
           type: integer
           nullable: true
-          description: Identifiant catalog_items, pour demander un échantillon ou commander.
+          description: 'Identifiant catalog_items, pour demander un échantillon ou commander.'
         packaging:
           type: string
-          description: Conditionnement proposé pour le volume du brief.
+          description: 'Conditionnement proposé pour le volume du brief.'
         quantityKg:
           type: integer
           nullable: true
         overBudget:
           type: boolean
-          description: Prix indicatif au-dessus du prix cible du client.
+          description: 'Prix indicatif au-dessus du prix cible du client.'
     MatchResponse:
       type: object
-      required: [recommendations, assistantMessage]
+      required:
+        - recommendations
+        - assistantMessage
       properties:
         recommendations:
           type: array
           items:
             $ref: '#/components/schemas/Recommendation'
-        assistantMessage: { type: string }
+        assistantMessage:
+          type: string
         sources:
           type: array
-          description: Passages du corpus utilisés (traçabilité du RAG).
+          description: 'Passages du corpus utilisés (traçabilité du RAG).'
           items:
             type: object
             properties:
-              id: { type: string }
-              section: { type: string }
-              source: { type: string }
-              score: { type: number }
+              id:
+                type: string
+              section:
+                type: string
+              source:
+                type: string
+              score:
+                type: number
     CatalogSearchRequest:
       type: object
       additionalProperties: false
-      required: [query]
+      required:
+        - query
       properties:
         query:
           type: string
           minLength: 1
-          description: Brief ou prompt utilisateur.
-          example: Une vanille crémeuse pour une boisson prête à boire
+          description: 'Brief ou prompt utilisateur.'
+          example: 'Une vanille crémeuse pour une boisson prête à boire'
         category:
           type: string
-          enum: [flavors, fragrances]
-          description: Contexte facultatif pour la qualification.
+          enum:
+            - flavors
+            - fragrances
+          description: 'Contexte facultatif pour la qualification.'
     CatalogSearchSkipRequest:
       allOf:
         - $ref: '#/components/schemas/CatalogSearchRequest'
         - type: object
-          required: [action, qualification]
+          required:
+            - action
+            - qualification
           properties:
             action:
               type: string
-              description: Réutiliser la qualification sans rappeler le LLM.
-              enum: [skip]
+              description: 'Réutiliser la qualification sans rappeler le LLM.'
+              enum:
+                - skip
             qualification:
               $ref: '#/components/schemas/Qualification'
     Qualification:
@@ -519,7 +810,9 @@ components:
       properties:
         category:
           type: string
-          enum: [Flavor, Fragrance]
+          enum:
+            - Flavor
+            - Fragrance
         application:
           type: string
         profile_tags:
@@ -534,7 +827,10 @@ components:
     CatalogSearchResponse:
       type: object
       additionalProperties: false
-      required: [qualification, bestMatch, alternative]
+      required:
+        - qualification
+        - bestMatch
+        - alternative
       properties:
         qualification:
           $ref: '#/components/schemas/Qualification'
@@ -577,38 +873,20 @@ components:
         similarity:
           type: number
           nullable: true
-          description: Score de similarité renvoyé par l'API (distance cosinus inversée).
+          description: "Score de similarité renvoyé par l'API (distance cosinus inversée)."
     OrderStatus:
       type: string
-      enum: [Envoyée, Confirmée, Expédiée, Livrée]
-    Order:
-      type: object
-      required:
-        [
-          id,
-          reference_id,
-          quantity_kg,
-          packaging,
-          shipping_address,
-          status,
-          created_at,
-        ]
-      properties:
-        id: { type: integer }
-        reference_id: { type: integer }
-        reference_code: { type: string }
-        reference_name: { type: string }
-        client_name: { type: string, nullable: true }
-        quantity_kg: { type: integer }
-        packaging: { type: string }
-        shipping_address: { type: string }
-        internal_reference: { type: string, nullable: true }
-        status:
-          $ref: '#/components/schemas/OrderStatus'
-        created_at: { type: string, format: date-time }
+      enum:
+        - Envoyée
+        - Confirmée
+        - Expédiée
+        - Livrée
     SampleStatus:
       type: string
-      enum: [Demandé, Préparé, Expédié]
+      enum:
+        - Demandé
+        - Préparé
+        - Expédié
     SampleRequest:
       type: object
       required:
@@ -640,22 +918,22 @@ components:
           type: string
           format: date-time
           nullable: true
-    Question:
-      type: object
-      required: [id, question, answer, created_at]
-      properties:
-        id:
-          type: integer
-        question:
-          type: string
-        answer:
-          type: string
-        created_at:
-          type: string
-          format: date-time
     ErrorResponse:
       type: object
-      required: [error]
+      required:
+        - error
       properties:
         error:
           type: string
+  parameters:
+    SampleId:
+      name: id
+      in: path
+      required: true
+      description: 'Identifiant entier positif de la demande.'
+      schema:
+        type: integer
+        minimum: 1
+tags:
+  - name: Questions
+  - name: Assistant
