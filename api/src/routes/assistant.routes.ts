@@ -11,7 +11,7 @@ const briefFields = [
   'contraintes',
 ] as const;
 
-// Assistant conversationnel : l'intelligence est déléguée au service IA (ia)
+// Assistant conversationnel : l'intelligence est déléguée au service IA (ia/)
 export function createAssistantRouter() {
   const router = Router();
 
