@@ -27,7 +27,7 @@ Les échantillons sont préparés sous 2 jours ouvrés et expédiés sous 5 jour
 
 Chaque échantillon est livré avec sa fiche technique, sa fiche de données de sécurité (FDS), une déclaration réglementaire (mention d'étiquetage UE, statut FEMA GRAS) et une déclaration allergènes. Une fragrance est en plus accompagnée de son certificat IFRA.
 
-## Passer une commande de production
+## Passer une commande de production :
 
 Après validation de l'échantillon, le client peut commander la référence en volume :
 
