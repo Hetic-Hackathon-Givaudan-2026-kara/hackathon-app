@@ -1,0 +1,116 @@
+# Déploiement de la démo sur une VM : docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+# Guide : deploy/README.md
+name: smartorder
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à définir dans deploy/.env}
+      POSTGRES_DB: app
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ../db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app -d app']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      # Le modèle reste chargé en mémoire : pas d'attente au premier message du jury
+      OLLAMA_KEEP_ALIVE: '-1'
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ['CMD', 'ollama', 'list']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Télécharge les modèles une fois (ils sont conservés dans le volume ollama)
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint:
+      [
+        'sh',
+        '-c',
+        'ollama pull ${LLM_MODEL:-qwen2.5:3b} && ollama pull nomic-embed-text',
+      ]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: 'no'
+
+  ia:
+    build:
+      context: ..
+      dockerfile: deploy/ia.Dockerfile
+    environment:
+      API_KEY: ${IA_API_KEY:?à définir dans deploy/.env}
+      DATABASE_URL: postgresql://app:${POSTGRES_PASSWORD}@db:5432/app
+      OLLAMA_URL: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      EMBED_MODEL: nomic-embed-text
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/app.Dockerfile
+    environment:
+      DATABASE_URL: postgresql://app:${POSTGRES_PASSWORD}@db:5432/app
+      DATA_AI_URL: http://ia:8000
+      DATA_AI_KEY: ${IA_API_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+      ia:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # HTTPS automatique (Let's Encrypt) sur PUBLIC_HOST
+  caddy:
+    image: caddy:2
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?à définir dans deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  ollama:
+  caddy-data:
+  caddy-config:

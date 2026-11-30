@@ -49,3 +49,42 @@ _Note : Assurez-vous que l'application Ollama tourne en arrière-plan sur votre 
    npm run lint
    npm run format:check
    ```
+
+## Service IA (équipe Data) — `ia/`
+
+L'assistant conversationnel s'appuie sur un service FastAPI (RAG) : il extrait le brief du client, recherche dans une base de connaissances vectorisée dans PostgreSQL (pgvector) et génère les réponses avec Ollama. Choix d'architecture : `docs/adr/0003-service-ia-fastapi-pgvector.md`. Corpus simulé et ses sources : `ia/data/SOURCES.md`.
+
+1. Préparer le service (fait automatiquement à la création du Dev Container) :
+
+   ```sh
+   npm run ia:setup
+   ```
+
+2. Télécharger les modèles là où Ollama tourne, puis indexer le corpus `ia/data/` :
+
+   ```sh
+   ollama pull nomic-embed-text
+   ollama pull qwen2.5:3b        # modèle retenu par le benchmark (Qwen 1.5B / 3B)
+   npm run ia:ingest
+   ```
+
+3. Lancer le service IA, l'API et le front ensemble, puis ouvrir `http://localhost:5173` :
+
+   ```sh
+   npm run dev
+   ```
+
+   Swagger du service IA : `http://localhost:8000/docs`. Pour revenir aux données simulées du front : `VITE_USE_MOCK=true`.
+
+4. Vérifier les 3 cas de démonstration (24 contrôles, à lancer avant chaque présentation) — voir `docs/demo/presentation.md` :
+
+   ```sh
+   npm run demo:check
+   ```
+
+5. Mesurer la qualité du RAG sur les 25 questions de `ia/data/evaluation.jsonl` :
+
+   ```sh
+   npm run ia:eval               # la bonne source est-elle retrouvée ?
+   npm run ia:eval -- --answers  # et la réponse du LLM contient-elle les éléments attendus ?
+   ```
