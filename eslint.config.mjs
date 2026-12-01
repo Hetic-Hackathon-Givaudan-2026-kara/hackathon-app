@@ -11,6 +11,45 @@ export default defineConfig(
   globalIgnores(['**/dist/', 'db/data/', '**/.venv/', '.scratch/']),
   eslint.configs.recommended,
   tseslint.configs.recommended,
+  // Modules Nota en JavaScript (règles partagées front/API, animations, écrans) : ils s'exécutent
+  // dans le navigateur et, pour i18n/engine/store, aussi dans Node. Leurs globales sont déclarées ici.
+  {
+    files: ['api/src/nota/**/*.js', 'web/src/nota/**/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: Object.fromEntries(
+        [
+          'window',
+          'document',
+          'navigator',
+          'location',
+          'history',
+          'localStorage',
+          'sessionStorage',
+          'performance',
+          'console',
+          'fetch',
+          'getComputedStyle',
+          'matchMedia',
+          'requestAnimationFrame',
+          'cancelAnimationFrame',
+          'setTimeout',
+          'clearTimeout',
+          'setInterval',
+          'clearInterval',
+          'queueMicrotask',
+          'IntersectionObserver',
+          'ResizeObserver',
+          'MutationObserver',
+          'Element',
+          'HTMLElement',
+          'Event',
+          'CustomEvent',
+          'globalThis',
+        ].map((name) => [name, 'readonly']),
+      ),
+    },
+  },
   // Désactive les règles de forme : c'est le travail de Prettier
   prettier,
 );
