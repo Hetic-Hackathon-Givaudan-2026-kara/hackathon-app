@@ -9,6 +9,8 @@
 
   var E = window.NotaEngine;
   var Store = window.NotaStore;
+  // ADR 0005 : le modèle Qwen, via l'API (web/src/api.ts). Absent = lecture par règles, signalée.
+  var AI = window.NotaAI || null;
   var RM = window.NotaMotion || {};
   var $screen = document.getElementById('c-screen');
   var $client = document.getElementById('view-client');
@@ -1337,6 +1339,34 @@
       'aus Ihrer Anfrage',
       'según su solicitud',
       'dalla Sua richiesta',
+    ],
+    'tip.ai': [
+      'compris par {model} d’après « {words} »',
+      'understood by {model} from “{words}”',
+      'von {model} erkannt aus „{words}“',
+      'entendido por {model} según «{words}»',
+      'compreso da {model} da «{words}»',
+    ],
+    'ai.reading': [
+      '{model} lit votre demande…',
+      '{model} is reading your request…',
+      '{model} liest Ihre Anfrage…',
+      '{model} lee su solicitud…',
+      '{model} legge la Sua richiesta…',
+    ],
+    'ai.off': [
+      'Le modèle {model} ne répond pas : demande lue par les règles seules.',
+      'The {model} model is not responding: request read by rules only.',
+      'Das Modell {model} antwortet nicht: Anfrage nur per Regeln gelesen.',
+      'El modelo {model} no responde: solicitud leída solo con reglas.',
+      'Il modello {model} non risponde: richiesta letta solo dalle regole.',
+    ],
+    'cmp.noVoice': [
+      'Dictée indisponible dans ce navigateur : écrivez votre demande.',
+      'Dictation is not available in this browser: please type your request.',
+      'Diktat in diesem Browser nicht verfügbar: Bitte tippen Sie Ihre Anfrage.',
+      'Dictado no disponible en este navegador: escriba su solicitud.',
+      'Dettatura non disponibile in questo browser: scriva la richiesta.',
     ],
     'an.full.t': [
       'J’ai tout ce qu’il faut',
@@ -4968,6 +4998,18 @@
           '</span>';
     }
   }
+  /* Critères apportés par le modèle dans une analyse : slot du résumé → nom du modèle */
+  function aiSlotsOf(a) {
+    var out = {};
+    var filled = (a && a.ai && a.ai.filled) || [];
+    var model = (a && a.ai && a.ai.model) || 'IA';
+    filled.forEach(function (slot) {
+      var taste = slot === 'notes' || slot === 'custom';
+      out[taste ? 'taste' : slot] = model;
+      if (taste) out.family = model;
+    });
+    return out;
+  }
   /* A chip is "generic" when the engine only knows the group (fruité, boisson) and will ask to narrow it. */
   function chipKind(a, c) {
     if (c.kind)
@@ -5003,6 +5045,9 @@
   };
   function analyzeText(text) {
     var ctx = { orders: orders(), today: new Date() };
+    var ai = AI ? AI.peek(text) : null;
+    if (ai && ai.used)
+      ctx.ai = { slots: ai.slots, evidence: ai.evidence, model: ai.model };
     return (
       safe(function () {
         return E.analyze(text, ctx);
@@ -5287,6 +5332,29 @@
     cmp.timer = setTimeout(function () {
       paintComposer(true);
     }, 120);
+    if (fromUser !== false) scheduleAi(cmp);
+  }
+  /* ADR 0005 — Qwen lit la demande pendant que le client marque une pause (1 s) ; ses critères
+     s'ajoutent à ceux des règles dès qu'ils arrivent. */
+  function scheduleAi(c) {
+    if (!AI || !c) return;
+    clearTimeout(c.aiTimer);
+    c.aiTimer = setTimeout(function () {
+      askAi(c);
+    }, 1000);
+  }
+  function askAi(c) {
+    var text = c.ta.value.trim();
+    if (!AI || !text || AI.peek(text))
+      return Promise.resolve(AI && AI.peek(text));
+    c.el.classList.add('is-ai');
+    return AI.understand(text, lang()).then(function (res) {
+      if (cmp === c) {
+        c.el.classList.remove('is-ai');
+        if (c.ta.value.trim() === text) paintComposer(true);
+      }
+      return res;
+    });
   }
   function paintComposer(animated) {
     if (!cmp) return null;
@@ -5326,6 +5394,7 @@
         '" data-value="' +
         esc(s.value) +
         '"' +
+        (s.ai ? ' data-ai' : '') +
         (col ? ' data-mc style="--mc:' + esc(col.color) + '"' : '') +
         (isNew ? ' class="is-new"' : '') +
         '>' +
@@ -5813,11 +5882,34 @@
     }
     if (cmp.histMode === 'nomatch' && !wasReady) return; // first Entrée shows « no such order », the next one goes on
     stopVoice(true);
-    var anchor =
-      cmp.histMode === 'pill' && cmp.anchorId ? orderById(cmp.anchorId) : null;
-    startDraftFrom(text, a, anchor);
-    if (cmp.ctx === 'home') state.lastStep = 1;
-    go('clarify');
+    var c = cmp;
+    var proceed = function (fresh) {
+      if (cmp !== c) return;
+      var anchor =
+        c.histMode === 'pill' && c.anchorId ? orderById(c.anchorId) : null;
+      startDraftFrom(text, fresh || a, anchor);
+      if (c.ctx === 'home') state.lastStep = 1;
+      go('clarify');
+    };
+    var known = AI ? AI.peek(text) : null;
+    if (!AI || known) {
+      if (AI && !known.used) toast(t('ai.off', { model: AI.model() }));
+      proceed(null);
+      return;
+    }
+    clearTimeout(c.aiTimer);
+    c.go.disabled = true;
+    c.go.setAttribute('aria-busy', 'true');
+    c.hint.innerHTML = esc(t('ai.reading', { model: AI.model() }));
+    c.hint.classList.remove('is-warn');
+    askAi(c).then(function (res) {
+      if (cmp !== c) return;
+      c.go.disabled = false;
+      c.go.removeAttribute('aria-busy');
+      c.hint.innerHTML = kbdHTML('hint.continue');
+      if (!res || !res.used) toast(t('ai.off', { model: AI.model() }));
+      proceed(paintComposer(false));
+    });
   }
   function startDraftFrom(text, a, anchorOrder) {
     var old = state.draft;
@@ -5944,28 +6036,16 @@
       });
     }, 110);
 
+    // Pas de dictée simulée : si le navigateur ne transcrit rien, on le dit et le client écrit.
     var fallback = function () {
-      if (cmp !== c || c.voice !== v || v.sim || v.got) return;
-      v.sim = true;
-      clearTimeout(v.timer);
+      if (cmp !== c || c.voice !== v || v.got) return;
       if (v.rec)
         safe(function () {
           v.rec.onresult = v.rec.onerror = v.rec.onend = null;
           v.rec.abort();
         });
-      c.dictLabel.textContent = t('cmp.sim');
-      c.dictSim.hidden = false;
-      var sim = document.querySelector('[data-simnote]');
-      if (sim) sim.hidden = false;
-      // with reduced motion the sentence lands at once: the dictation state stays readable a moment
-      setComposerText(t('ex.demo'), {}).then(function () {
-        setTimeout(
-          function () {
-            if (cmp === c && c.voice === v) stopVoice(false);
-          },
-          reduced() ? 1400 : 0,
-        );
-      });
+      stopVoice(false);
+      nudge(t('cmp.noVoice'));
     };
     try {
       var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -5994,7 +6074,6 @@
         } else fallback();
       };
       rec.start();
-      v.timer = setTimeout(fallback, 2500);
     } catch {
       fallback();
     }
@@ -6830,8 +6909,11 @@
   }
   function understoodChip(u) {
     var from = (u.from || []).filter(Boolean);
+    var byAi = aiSlotsOf(state.draft && state.draft.analysis);
     var tip = from.length
-      ? t('tip.from', { words: from.join(', ') })
+      ? byAi[u.slot]
+        ? t('tip.ai', { model: byAi[u.slot], words: from.join(', ') })
+        : t('tip.from', { words: from.join(', ') })
       : t(
           u.source === 'order' || u.source === 'anchor'
             ? 'tip.order'
@@ -8053,6 +8135,7 @@
       q = o.input.value;
     var has = !!q.trim();
     o.results = has ? suggestFor(o.slot, q) : [];
+    o.aiTried = false; // nouvelle saisie : Qwen sera de nouveau consulté
     o.active = o.results.length ? 0 : has ? o.results.length : -1;
     var rows = o.results.map(function (r, i) {
       var m = optMeta(o.slot, r),
@@ -8146,6 +8229,23 @@
       neu = safe(function () {
         return E.answer(d.q, o.slot, r.value);
       }, null);
+    } else if (AI && !o.aiTried) {
+      // ADR 0005 : Qwen cherche l'option qui veut dire la même chose ; sinon les règles prennent la main
+      o.aiTried = true;
+      AI.suggest(o.slot, text, lang()).then(function (res) {
+        clar.busy = false;
+        if (!clar || clar.other !== o) return;
+        if (res && res.used && res.confident && res.value) {
+          var hit = suggestFor(o.slot, '').filter(function (x) {
+            return x.value === res.value;
+          })[0];
+          o.results = [hit || { value: res.value, label: res.value }].concat(
+            o.results || [],
+          );
+          sugCommit(0);
+        } else sugCommit(null);
+      });
+      return;
     } else if (typeof E.answerCustom === 'function') {
       neu = safe(function () {
         return E.answerCustom(d.q, o.slot, text);

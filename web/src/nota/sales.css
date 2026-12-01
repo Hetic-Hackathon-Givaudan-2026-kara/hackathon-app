@@ -2410,3 +2410,29 @@
     transition: none;
   }
 }
+
+/* ADR 0005 — synthèse rédigée par le modèle pour l'expert, sous la demande du client */
+.s-root .s-quote__ai {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--lime-wash);
+  border: 1px solid var(--lime);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.s-root .s-quote__ai svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--olive-dark);
+}
+.s-root .s-quote__ai strong {
+  font-weight: 500;
+  color: var(--text);
+}

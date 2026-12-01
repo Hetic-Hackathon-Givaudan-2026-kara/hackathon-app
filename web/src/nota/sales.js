@@ -167,6 +167,7 @@
       closest: 'piste la plus proche',
       chosenRef: 'référence choisie par le client',
       origLang: "Langue d'origine : {lang}",
+      aiSynth: 'Synthèse rédigée par {model}',
       potT: 'Potentiel',
       hide: 'Masquer',
       details: 'Détail',
@@ -366,6 +367,7 @@
       closest: 'closest match',
       chosenRef: 'reference chosen by the client',
       origLang: 'Original language: {lang}',
+      aiSynth: 'Summary written by {model}',
       potT: 'Potential',
       hide: 'Hide',
       details: 'Details',
@@ -568,6 +570,7 @@
       closest: 'nächstliegende Option',
       chosenRef: 'vom Kunden gewählte Referenz',
       origLang: 'Originalsprache: {lang}',
+      aiSynth: 'Zusammenfassung von {model}',
       potT: 'Potenzial',
       hide: 'Ausblenden',
       details: 'Details',
@@ -769,6 +772,7 @@
       closest: 'opción más cercana',
       chosenRef: 'referencia elegida por el cliente',
       origLang: 'Idioma original: {lang}',
+      aiSynth: 'Síntesis redactada por {model}',
       potT: 'Potencial',
       hide: 'Ocultar',
       details: 'Detalle',
@@ -970,6 +974,7 @@
       closest: 'pista più vicina',
       chosenRef: 'referenza scelta dal cliente',
       origLang: 'Lingua originale: {lang}',
+      aiSynth: 'Sintesi redatta da {model}',
       potT: 'Potenziale',
       hide: 'Nascondi',
       details: 'Dettagli',
@@ -3483,6 +3488,16 @@
             : '') +
           '</blockquote>' +
           hint
+        : '') +
+      // ADR 0005 : synthèse rédigée par le modèle pour l'expert (jamais de chiffre inventé)
+      (d.aiSynthesis && d.aiSynthesis.text
+        ? '<p class="s-quote__ai">' +
+          ico('spark') +
+          '<span><strong>' +
+          esc(tr('aiSynth', { model: d.aiSynthesis.model })) +
+          '</strong> ' +
+          esc(d.aiSynthesis.text) +
+          '</span></p>'
         : '') +
       (crit.length
         ? '<ul class="s-crit" aria-label="' +
