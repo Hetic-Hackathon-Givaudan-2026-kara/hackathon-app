@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 import config
 import flavors
+import nota
 import rag
 
 if not config.API_KEY:
@@ -38,6 +39,9 @@ def check_key(x_api_key: Annotated[str, Header()] = "") -> None:
 
 
 Auth = Depends(check_key)
+
+# Routes de l'interface Nota (compréhension, suggestion, synthèse) : voir nota.py
+app.include_router(nota.router, dependencies=[Auth])
 
 # --- Modèles ------------------------------------------------------------------------
 
