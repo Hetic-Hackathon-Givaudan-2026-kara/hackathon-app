@@ -107,7 +107,7 @@ async function boot(): Promise<void> {
   await import('./nota/art.js');
   await import('./nota/motion.js');
   await import('./nota/sales.js');
-  await import('./nota/app.js');
+  await import('./app.js');
 }
 
 boot().catch((error: unknown) => {

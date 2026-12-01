@@ -14,7 +14,12 @@ export default defineConfig(
   // Modules Nota en JavaScript (règles partagées front/API, animations, écrans) : ils s'exécutent
   // dans le navigateur et, pour i18n/engine/store, aussi dans Node. Leurs globales sont déclarées ici.
   {
-    files: ['api/src/nota/**/*.js', 'web/src/nota/**/*.js'],
+    files: [
+      'api/src/nota/**/*.js',
+      'web/src/nota/**/*.js',
+      'web/src/*.js',
+      'web/src/views/**/*.js',
+    ],
     languageOptions: {
       sourceType: 'module',
       globals: Object.fromEntries(
