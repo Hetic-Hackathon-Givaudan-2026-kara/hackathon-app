@@ -6,7 +6,9 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createAssistantRouter } from './routes/assistant.routes.js';
 import { createFlowRouter } from './routes/flow.routes.js';
+import { createNotaRouter } from './routes/nota.routes.js';
 import { postDataAi } from './services/data-ai.service.js';
+import { NotaService } from './services/nota.service.js';
 import { OllamaUnavailableError } from './services/ollama.service.js';
 
 // En dev, la configuration vient de api/.env ; en production, de l'hébergeur
@@ -28,6 +30,10 @@ const openApiDocument = YAML.load(
 );
 app.use(express.json());
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
+// Interface Nota (ADR 0005) : moteur de règles et store du prototype sur PostgreSQL, Qwen via ia/
+const nota = NotaService.start(db);
+nota.catch((error: unknown) => console.error('Nota indisponible :', error));
+app.use('/api', createNotaRouter(nota));
 // Parcours client : demande, propositions, échantillon, commande, suivi
 app.use('/api', createFlowRouter(db));
 // Ancien parcours conversationnel (/api/brief, /api/match), utilisé par npm run demo:check

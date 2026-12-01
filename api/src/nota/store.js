@@ -2264,6 +2264,53 @@
     return entity;
   }
 
+  /* ---------------------------------------------------------------------- *
+   * Persistance (ADR 0005) : l'API garde l'état dans PostgreSQL et le front s'y synchronise.
+   * Les fiches du catalogue et les entreprises sont remplacées par leur identifiant à l'export et
+   * retrouvées dans le moteur à l'import ; les dates voyagent en ISO 8601.
+   * ---------------------------------------------------------------------- */
+  var ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+  function exportState() {
+    return JSON.parse(
+      JSON.stringify(db, function (key, value) {
+        if (
+          value &&
+          typeof value === 'object' &&
+          typeof value.id === 'string'
+        ) {
+          if (Engine.getRef(value.id) === value) return { $ref: value.id };
+          if (company(value.id) === value) return { $company: value.id };
+        }
+        return value;
+      }),
+    );
+  }
+  function importState(snapshot) {
+    if (
+      !snapshot ||
+      !Array.isArray(snapshot.requests) ||
+      !Array.isArray(snapshot.orders) ||
+      !snapshot.account
+    )
+      return false;
+    db = JSON.parse(JSON.stringify(snapshot), function (key, value) {
+      if (typeof value === 'string' && ISO_DATE.test(value))
+        return new Date(value);
+      if (value && typeof value === 'object') {
+        if (typeof value.$ref === 'string')
+          return Engine.getRef(value.$ref) || null;
+        if (typeof value.$company === 'string')
+          return company(value.$company) || { id: value.$company };
+      }
+      return value;
+    });
+    db.seq = db.seq || {};
+    relocalize(true);
+    cache = null;
+    emit();
+    return true;
+  }
+
   var NotaStore = {
     FLOWS: FLOWS,
     get account() {
@@ -2310,6 +2357,8 @@
       relocalize(false);
     },
     translationKeys: storeKeys,
+    exportState: exportState,
+    importState: importState,
   };
   Object.defineProperty(NotaStore, 'STATUS', {
     get: function () {
