@@ -338,6 +338,7 @@ export class NotaService {
     }
     const slots: Record<string, unknown> = {};
     const corrected: string[] = [];
+    const unconfirmed: string[] = [];
     for (const [slot, value] of Object.entries(ai.slots)) {
       const quote = ai.evidence[slot];
       if (slot === 'unitsPerYear' || !quote) {
@@ -355,6 +356,15 @@ export class NotaService {
             : Array.isArray(ruled[slot]) && (ruled[slot] as unknown[]).length
               ? ruled[slot] // allégations, profil : les règles relisent la citation
               : undefined;
+      // Cible et stade du projet sont les critères où un petit modèle se trompe le plus (« grand-mère »
+      // lu comme « grand public ») : sa valeur n'est gardée que si les règles la confirment.
+      if (
+        (slot === 'target' || slot === 'stage') &&
+        JSON.stringify(fromRules) !== JSON.stringify(value)
+      ) {
+        unconfirmed.push(slot);
+        continue;
+      }
       if (
         fromRules !== undefined &&
         JSON.stringify(fromRules) !== JSON.stringify(value)
@@ -370,8 +380,12 @@ export class NotaService {
       model: ai.model,
       elapsedMs: ai.elapsed_ms,
       slots,
-      evidence: ai.evidence,
-      rejected: ai.rejected,
+      evidence: Object.fromEntries(
+        Object.entries(ai.evidence).filter(
+          ([slot]) => !unconfirmed.includes(slot),
+        ),
+      ),
+      rejected: [...ai.rejected, ...unconfirmed],
       corrected,
     };
   }

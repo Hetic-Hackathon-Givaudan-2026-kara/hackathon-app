@@ -9,6 +9,7 @@ Toute panne du modèle est renvoyée en 503 : l'API et l'écran la signalent, ri
 from __future__ import annotations
 
 import json
+import re
 import time
 import unicodedata
 from typing import Any, Literal
@@ -78,9 +79,31 @@ def plain(text: str) -> str:
     return " ".join("".join(c for c in folded if not unicodedata.combining(c)).split())
 
 
-def grounded(quote: str, text: str) -> bool:
-    quote = plain(quote).strip(" .,;:!?\"'«»")
-    return len(quote) >= 2 and quote in plain(text)
+WORD = re.compile(r"[\w'’-]+")
+
+
+def same_word(a: str, b: str) -> bool:
+    """Même mot, ou même radical (pétillant / pétillantes) à partir de 5 lettres."""
+    return a == b or (min(len(a), len(b)) >= 5 and (a.startswith(b) or b.startswith(a)))
+
+
+def literal_part(quote: str, text: str) -> str | None:
+    """Plus long extrait de la demande, recopié tel quel, que la citation du modèle reprend.
+    Le modèle reformule parfois sa citation : on ne garde que ce qui figure vraiment dans la demande.
+    Une citation sans aucun mot (de 4 lettres ou plus) de la demande ne justifie rien."""
+    words = [(m.start(), m.end(), plain(m.group())) for m in WORD.finditer(text)]
+    cited = [plain(w) for w in WORD.findall(quote)]
+    best: tuple[int, int, int] | None = None
+    for i in range(len(words)):
+        for j in range(len(cited)):
+            n = 0
+            while i + n < len(words) and j + n < len(cited) and same_word(words[i + n][2], cited[j + n]):
+                n += 1
+            if n and any(len(w[2]) >= 4 for w in words[i:i + n]):
+                size = words[i + n - 1][1] - words[i][0]
+                if best is None or size > best[0]:
+                    best = (size, words[i][0], words[i + n - 1][1])
+    return text[best[1]:best[2]] if best else None
 
 
 def call_model(messages: list[dict[str, str]], schema: dict[str, Any]) -> dict[str, Any]:
@@ -101,7 +124,9 @@ Ne devine rien : un critère absent de la demande reste null (ou liste vide).
 - natural : "exige" si le client veut du naturel ou du bio, "indifferent" s'il dit que ça lui est égal.
 - claims : végan, halal, sans sucre, bio… seulement si c'est demandé.
 - unitsPerYear : nombre d'unités (bouteilles, sachets, canettes) par an, si un volume est donné, sinon null.
-Dans "evidence", recopie pour chaque critère retenu les mots exacts de la demande qui le justifient.
+Dans "evidence", recopie pour chaque critère retenu un court extrait (1 à 4 mots) COPIÉ MOT POUR MOT de la demande,
+sans rien reformuler ni compléter : c'est vérifié, un extrait qui ne figure pas tel quel dans la demande fait
+rejeter le critère. Exemple : pour « un arôme qui rappelle la limonade de grand-mère », l'extrait est « limonade ».
 """
 
 UNDERSTAND_EXAMPLES = [
@@ -172,7 +197,7 @@ def understand_schema(vocab: dict[str, list[VocabItem]]) -> dict[str, Any]:
         properties[slot] = {"type": "array", "items": {"enum": ids(slot)}} if ids(slot) else {
             "type": "array", "maxItems": 0}
     properties["unitsPerYear"] = {"type": ["integer", "null"]}
-    properties["custom"] = {"type": ["string", "null"]}
+    properties["custom"] = {"type": ["string", "null"], "maxLength": 40}
     properties["evidence"] = {"type": "object", "additionalProperties": {"type": "string"}}
     return {"type": "object", "properties": properties, "required": [*properties]}
 
@@ -205,12 +230,12 @@ def understand(body: UnderstandRequest) -> UnderstandResponse:
                 continue
         elif value not in allowed.get(slot, set()):
             continue
-        quote = str(evidence_in.get(slot) or "")
-        if not grounded(quote, body.text):
+        quote = literal_part(str(evidence_in.get(slot) or ""), body.text)
+        if not quote:
             rejected.append(slot)
             continue
         slots[slot] = value
-        evidence[slot] = quote.strip()
+        evidence[slot] = quote
     # Les notes que le modèle a déduites (et non lues) sont revérifiées ; sans confirmation, la saveur
     # demandée est gardée telle quelle comme saveur hors catalogue, pour l'expert.
     if slots.get("notes"):
@@ -223,9 +248,10 @@ def understand(body: UnderstandRequest) -> UnderstandResponse:
             raw["custom"] = raw.get("custom") or evidence["notes"]
             del slots["notes"], evidence["notes"]
     custom = raw.get("custom")
-    if isinstance(custom, str) and grounded(custom, body.text) and not slots.get("notes"):
-        slots["custom"] = custom.strip()[:60]
-        evidence["custom"] = custom.strip()[:60]
+    custom = literal_part(custom, body.text) if isinstance(custom, str) else None
+    if custom and not slots.get("notes"):
+        slots["custom"] = custom[:60]
+        evidence["custom"] = custom[:60]
     units = raw.get("unitsPerYear")
     if isinstance(units, int) and 0 < units < 1_000_000_000:
         slots["unitsPerYear"] = units
