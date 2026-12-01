@@ -61,9 +61,9 @@ class SuggestResponse(BaseModel):
 class SynthesisRequest(BaseModel):
     verbatim: str = Field(..., max_length=2000)
     lang: str | None = Field(None, max_length=5)
-    understood: list[str] = Field(default_factory=list, max_length=30)
-    missing: list[str] = Field(default_factory=list, max_length=30)
-    considered: list[str] = Field(default_factory=list, max_length=10)
+    understood: list[str] = Field(default_factory=list, max_length=30, description="Ce que le client a exprimé")
+    missing: list[str] = Field(default_factory=list, max_length=30, description="Questions à poser au client")
+    considered: list[str] = Field(default_factory=list, max_length=10, description="Références proches, non validées")
     note: str | None = Field(None, max_length=1000)
 
 
@@ -95,6 +95,8 @@ La demande peut être en français, anglais, allemand, espagnol ou italien.
 Pour chaque critère, choisis uniquement un identifiant de la liste fournie, ou null s'il n'est pas exprimé.
 Ne devine rien : un critère absent de la demande reste null (ou liste vide).
 - notes : les saveurs citées (fraise, vanille…), traduites vers les identifiants de la liste.
+  Une saveur qui n'est PAS dans la liste (whisky, bacon, fumé…) ne doit jamais être remplacée par une
+  autre : laisse notes vide et recopie-la telle quelle dans custom.
 - family : seulement si la demande nomme une famille sans saveur précise (ex. « agrumes », « quelque chose d'exotique »).
 - natural : "exige" si le client veut du naturel ou du bio, "indifferent" s'il dit que ça lui est égal.
 - claims : végan, halal, sans sucre, bio… seulement si c'est demandé.
@@ -108,7 +110,7 @@ UNDERSTAND_EXAMPLES = [
         {
             "notes": ["fraise"], "family": None, "product": "boisson-proteinee", "format": "poudre",
             "natural": "exige", "target": None, "stage": None, "claims": ["vegan"], "profile": [],
-            "unitsPerYear": 20000,
+            "unitsPerYear": 20000, "custom": None,
             "evidence": {"notes": "Strawberry", "product": "protein shake", "format": "powder",
                          "natural": "natural", "claims": "vegan"},
         },
@@ -118,12 +120,45 @@ UNDERSTAND_EXAMPLES = [
         {
             "notes": [], "family": "agrumes", "product": "eau-aromatisee", "format": None,
             "natural": None, "target": "famille", "stage": "lancement", "claims": [], "profile": [],
-            "unitsPerYear": None,
+            "unitsPerYear": None, "custom": None,
             "evidence": {"family": "agrumes", "product": "eau pétillante", "target": "enfants",
                          "stage": "On lance"},
         },
     ),
+    (
+        "Un goût de bacon grillé pour notre boisson protéinée",
+        {
+            "notes": [], "family": None, "product": "boisson-proteinee", "format": None,
+            "natural": None, "target": None, "stage": None, "claims": [], "profile": [],
+            "unitsPerYear": None, "custom": "bacon grillé",
+            "evidence": {"product": "boisson protéinée"},
+        },
+    ),
 ]
+
+
+VERIFY_PROMPT = (
+    "Pour chaque saveur proposée, réponds true seulement si les mots du client désignent cette saveur ou un "
+    "aliment qui la contient évidemment (ex. « limonade » contient du citron, « mojito » contient de la menthe). "
+    "Réponds false si c'est une simple association d'idées ou une saveur différente (ex. « bière » ne contient "
+    "ni pomme ni miel)."
+)
+
+
+def verify_notes(quote: str, notes: list[str], labels: dict[str, str]) -> list[str]:
+    """Seconde lecture : le modèle confirme, note par note, que les mots du client désignent bien la saveur.
+    Les notes nommées en toutes lettres dans la citation sont gardées sans poser la question."""
+    literal = [n for n in notes if plain(labels.get(n, n)) in plain(quote)]
+    doubtful = [n for n in notes if n not in literal]
+    if not doubtful:
+        return notes
+    names = {labels.get(n, n): n for n in doubtful}
+    schema = {"type": "object", "properties": {name: {"type": "boolean"} for name in names}, "required": [*names]}
+    raw = call_model([{"role": "system", "content": VERIFY_PROMPT},
+                      {"role": "user", "content": f"Mots du client : « {quote} ». Saveurs proposées : "
+                                                  + ", ".join(names)}], schema)
+    confirmed = {names[name] for name, ok in raw.items() if ok is True and name in names}
+    return [n for n in notes if n in literal or n in confirmed]
 
 
 def understand_schema(vocab: dict[str, list[VocabItem]]) -> dict[str, Any]:
@@ -137,6 +172,7 @@ def understand_schema(vocab: dict[str, list[VocabItem]]) -> dict[str, Any]:
         properties[slot] = {"type": "array", "items": {"enum": ids(slot)}} if ids(slot) else {
             "type": "array", "maxItems": 0}
     properties["unitsPerYear"] = {"type": ["integer", "null"]}
+    properties["custom"] = {"type": ["string", "null"]}
     properties["evidence"] = {"type": "object", "additionalProperties": {"type": "string"}}
     return {"type": "object", "properties": properties, "required": [*properties]}
 
@@ -175,6 +211,21 @@ def understand(body: UnderstandRequest) -> UnderstandResponse:
             continue
         slots[slot] = value
         evidence[slot] = quote.strip()
+    # Les notes que le modèle a déduites (et non lues) sont revérifiées ; sans confirmation, la saveur
+    # demandée est gardée telle quelle comme saveur hors catalogue, pour l'expert.
+    if slots.get("notes"):
+        labels = {item.id: item.label for item in body.vocab.get("notes", [])}
+        kept = verify_notes(evidence["notes"], slots["notes"], labels)
+        if kept:
+            slots["notes"] = kept
+        else:
+            rejected.append("notes")
+            raw["custom"] = raw.get("custom") or evidence["notes"]
+            del slots["notes"], evidence["notes"]
+    custom = raw.get("custom")
+    if isinstance(custom, str) and grounded(custom, body.text) and not slots.get("notes"):
+        slots["custom"] = custom.strip()[:60]
+        evidence["custom"] = custom.strip()[:60]
     units = raw.get("unitsPerYear")
     if isinstance(units, int) and 0 < units < 1_000_000_000:
         slots["unitsPerYear"] = units
@@ -210,9 +261,9 @@ def synthesis(body: SynthesisRequest) -> SynthesisResponse:
     facts = {
         "demande du client": body.verbatim,
         "langue du client": LANGS.get((body.lang or "fr")[:2], "français"),
-        "compris": body.understood,
-        "à préciser": body.missing,
-        "références envisagées": body.considered,
+        "ce que le client a exprimé": body.understood,
+        "questions à poser au client (il n'a rien dit à ce sujet)": body.missing,
+        "références du catalogue les plus proches (pistes non validées)": body.considered,
         "mot du client": body.note,
     }
     schema = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
@@ -220,8 +271,8 @@ def synthesis(body: SynthesisRequest) -> SynthesisResponse:
         {"role": "system", "content": (
             "Tu es assistant commercial chez un fabricant d'arômes. Rédige en français, en 3 à 4 phrases, la "
             "synthèse de cette demande pour l'expert qui va rappeler le client : ce qu'il veut, pour quel produit, "
-            "ce qui reste à préciser et la piste à explorer. N'invente aucun chiffre, prix ni délai : "
-            "n'utilise que les faits fournis.")},
+            "les questions à lui poser et les pistes du catalogue. N'invente aucun chiffre, prix ni délai, "
+            "et n'attribue au client aucun souhait qui ne figure pas dans « ce que le client a exprimé ».")},
         {"role": "user", "content": json.dumps(facts, ensure_ascii=False)},
     ]
     text = str(call_model(messages, schema).get("text") or "").strip()

@@ -1978,6 +1978,7 @@
         live: isAccount(req),
       });
       dos.verbatimLang = req.verbatimLang || null;
+      dos.aiSynthesis = req.aiSynthesis || null; // ADR 0005 : rédigée par Qwen pour l'expert
       return dos;
     });
     db.orders

@@ -6701,7 +6701,7 @@
    * ai = { slots: { family, product, format, natural, target, stage, notes[], claims[], profile[], unitsPerYear },
    *        evidence: { slot: mots exacts de la demande }, model }.
    * Seuls les critères vides côté règles sont remplis ; chaque valeur est revalidée contre les vocabulaires.
-   * Les mots cités sont soulignés dans la demande comme ceux des règles (span de type « ai »).
+   * Les mots cités sont soulignés dans la demande comme ceux des règles (span marqué ai: true).
    */
   function applyAi(ai, text, slots, sources, kinds, spans, hints) {
     var filled = [];
@@ -6716,13 +6716,16 @@
             start: at,
             end: at + quote.length,
             word: text.slice(at, at + quote.length),
-            slot: slot === 'notes' ? 'family' : slot,
+            slot: slot === 'notes' || slot === 'custom' ? 'family' : slot,
             value: value,
             label: label,
-            kind: 'ai',
+            kind: 'direct',
+            ai: true,
           });
       }
-      sources[slot === 'notes' ? 'taste' : slot] = quote ? [quote] : [];
+      sources[slot === 'notes' || slot === 'custom' ? 'taste' : slot] = quote
+        ? [quote]
+        : [];
       filled.push(slot);
     }
     ['product', 'format', 'natural', 'target', 'stage'].forEach(
@@ -6776,6 +6779,17 @@
       slots.family = given.family;
       kinds.family = 'direct';
       mark('family', given.family, LABELS.family[given.family]);
+    }
+    // Saveur hors catalogue (whisky, bacon…) : gardée telle quelle, comme le font les règles, pour l'expert
+    var custom = typeof given.custom === 'string' ? given.custom.trim() : '';
+    if (
+      custom &&
+      !notes.length &&
+      !(slots.taste && ((slots.taste.notes || []).length || slots.taste.custom))
+    ) {
+      slots.taste = { mode: 'unique', notes: [], custom: custom.slice(0, 60) };
+      kinds.taste = 'direct';
+      mark('custom', custom, custom);
     }
     ['claims', 'profile'].forEach(function (slot) {
       var known = LABELS[slot] || {};
@@ -11199,6 +11213,10 @@
     var aiFilled = o.ai
       ? applyAi(o.ai, text, slots, sources, kinds, spans, publicHints)
       : [];
+    if (aiFilled.length)
+      spans.sort(function (x, y) {
+        return x.start - y.start || y.end - x.end;
+      });
 
     // canonical key order (readability of logs and docs)
     var ordered = {};

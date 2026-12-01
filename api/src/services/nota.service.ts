@@ -280,8 +280,13 @@ export class NotaService {
           verbatim: request.text ?? '',
           lang: request.verbatimLang ?? 'fr',
           understood: (request.synthesis?.understood ?? []).map(label),
-          missing: (request.synthesis?.missing ?? []).map(label),
-          considered: request.synthesis?.consideredRefIds ?? [],
+          // identifiants → libellés : « natural » se lirait comme un souhait du client
+          missing: (request.synthesis?.missing ?? []).map(
+            (slot) => this.engine.LABELS.missing?.[String(slot)] ?? label(slot),
+          ),
+          considered: (request.synthesis?.consideredRefIds ?? []).map(
+            (id) => this.engine.getRef(id)?.name ?? id,
+          ),
         },
       );
       outcome = { text: data.text, model: data.model };

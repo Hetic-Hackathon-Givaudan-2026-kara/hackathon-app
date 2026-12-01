@@ -20,6 +20,7 @@ export interface AiCriteria {
 export interface NotaEngineApi {
   analyze(text: string, options?: Record<string, unknown>): Analysis;
   setLang(lang: string): void;
+  getRef(id: string): { id: string; name: string } | null;
   NOTES: { id: string; label: string }[];
   VOCAB: Record<string, string[]>;
   LABELS: Record<string, Record<string, string>>;
