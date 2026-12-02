@@ -1,6 +1,9 @@
 .git
+node_modules
 **/node_modules
 **/dist
+web/dist
+.env
 **/.env
 **/.venv
 **/__pycache__

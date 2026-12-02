@@ -20,35 +20,57 @@ function lang(value: unknown): string | null {
     : null;
 }
 
-export function createNotaRouter(ready: Promise<NotaService>): Router {
+function isDbConnectionError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const code =
+    'code' in error && typeof error.code === 'string' ? error.code : '';
+  if (
+    code === 'ECONNRESET' ||
+    code === 'ECONNREFUSED' ||
+    code === 'ETIMEDOUT' ||
+    code === '57P01' ||
+    code === '57P03' ||
+    code.startsWith('08')
+  ) {
+    return true;
+  }
+  return error instanceof Error && /timeout/i.test(error.message);
+}
+
+export type NotaAvailability = () => {
+  service: NotaService | null;
+  error: string | null;
+};
+
+export function createNotaRouter(getNota: NotaAvailability): Router {
   const router = Router();
 
   // Tant que le service n'a pas chargé la base, les routes répondent 503 avec la raison
-  async function service(res: Response): Promise<NotaService | null> {
-    try {
-      return await ready;
-    } catch (error) {
+  function service(res: Response): NotaService | null {
+    const { service: nota, error } = getNota();
+    if (!nota) {
       res.status(503).json({
-        error: `Nota indisponible : ${error instanceof Error ? error.message : String(error)}`,
+        error: `Nota indisponible : ${error ?? 'en attente de la base.'}`,
       });
       return null;
     }
+    return nota;
   }
 
   router.get('/nota/bootstrap', async (_req: Request, res: Response) => {
-    const nota = await service(res);
+    const nota = service(res);
     if (!nota) return;
     res.json({ catalog: nota.catalog, ...nota.snapshot() });
   });
 
   router.get('/nota/state', async (_req: Request, res: Response) => {
-    const nota = await service(res);
+    const nota = service(res);
     if (!nota) return;
     res.json(nota.snapshot());
   });
 
   router.post('/nota/understand', async (req: Request, res: Response) => {
-    const nota = await service(res);
+    const nota = service(res);
     if (!nota) return;
     const demand = text(req.body?.text, 2000);
     if (!demand) {
@@ -61,7 +83,7 @@ export function createNotaRouter(ready: Promise<NotaService>): Router {
   });
 
   router.post('/nota/suggest', async (req: Request, res: Response) => {
-    const nota = await service(res);
+    const nota = service(res);
     if (!nota) return;
     const slot = text(req.body?.slot, 30);
     const value = text(req.body?.text, 200);
@@ -73,7 +95,7 @@ export function createNotaRouter(ready: Promise<NotaService>): Router {
   });
 
   router.post('/nota/actions', async (req: Request, res: Response) => {
-    const nota = await service(res);
+    const nota = service(res);
     if (!nota) return;
     const action = req.body?.action as Action;
     const args: unknown = req.body?.args ?? [];
@@ -83,7 +105,17 @@ export function createNotaRouter(ready: Promise<NotaService>): Router {
       });
       return;
     }
-    res.json(await nota.apply(action, args));
+    try {
+      res.json(await nota.apply(action, args));
+    } catch (error) {
+      if (isDbConnectionError(error)) {
+        res.status(503).json({
+          error: `Enregistrement impossible : ${error instanceof Error ? error.message : String(error)}`,
+        });
+        return;
+      }
+      throw error;
+    }
   });
 
   return router;
