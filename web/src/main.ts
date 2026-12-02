@@ -27,7 +27,12 @@ declare global {
 }
 
 const POLL_MS = 10_000;
+const RETRY_MS = 5_000;
+const RETRY_WINDOW_MS = 60_000;
 const screen = document.querySelector<HTMLElement>('#c-screen');
+let booted = false;
+let booting = false;
+let retryTimer: number | undefined;
 
 function showError(text: string): void {
   let banner = document.querySelector<HTMLElement>('.c-boot-banner');
@@ -108,16 +113,50 @@ async function boot(): Promise<void> {
   await import('./nota/motion.js');
   await import('./nota/sales.js');
   await import('./app.js');
+  booted = true;
 }
 
-boot().catch((error: unknown) => {
-  const text = `L’interface ne peut pas démarrer : ${error instanceof Error ? error.message : String(error)}. Vérifiez que l’API répond (curl -s localhost:3000/api/health).`;
-  if (screen) {
-    screen.innerHTML = '';
-    const p = document.createElement('p');
-    p.className = 'c-boot is-error';
-    p.setAttribute('role', 'alert');
-    p.textContent = text;
-    screen.append(p);
-  } else showError(text);
-});
+function renderBootMessage(text: string, allowRetry: boolean): void {
+  if (!screen) {
+    showError(text);
+    return;
+  }
+  screen.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'c-boot is-error';
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.textContent = text;
+  box.append(p);
+  if (allowRetry) {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'ui-btn ui-btn--ghost';
+    retry.style.marginTop = '0.75rem';
+    retry.textContent = 'Réessayer';
+    retry.addEventListener('click', () => start(Date.now()));
+    box.append(retry);
+  }
+  screen.append(box);
+}
+
+function start(startedAt = Date.now()): void {
+  if (booted || booting) return;
+  window.clearTimeout(retryTimer);
+  booting = true;
+  boot()
+    .catch((error: unknown) => {
+      if (Date.now() - startedAt < RETRY_WINDOW_MS) {
+        renderBootMessage('Connexion au serveur…', false);
+        retryTimer = window.setTimeout(() => start(startedAt), RETRY_MS);
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      renderBootMessage(`L’interface ne peut pas démarrer : ${message}.`, true);
+    })
+    .finally(() => {
+      booting = false;
+    });
+}
+
+start();
