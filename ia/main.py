@@ -14,7 +14,8 @@ from typing import Annotated, Any
 
 import httpx
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 import config
@@ -33,7 +34,16 @@ app = FastAPI(
 )
 
 
-def check_key(x_api_key: Annotated[str, Header()] = "") -> None:
+# Déclarée comme schéma de sécurité : le Swagger affiche un bouton « Authorize » qui saisit
+# la clé une seule fois pour toutes les routes, et la masque ensuite.
+api_key_header = APIKeyHeader(
+    name="x-api-key",
+    auto_error=False,
+    description="Clé partagée avec l'API Express (API_KEY dans ia/.env).",
+)
+
+
+def check_key(x_api_key: Annotated[str | None, Security(api_key_header)] = None) -> None:
     if x_api_key != config.API_KEY:
         raise HTTPException(401, "Clé d'API invalide")
 
