@@ -6725,7 +6725,8 @@
 
   /**
    * ADR 0005 — fusionne les critères du modèle dans une analyse par règles.
-   * ai = { slots: { family, product, format, natural, target, stage, notes[], claims[], profile[], unitsPerYear },
+   * ai = { slots: { family, product, format, natural, target, stage, notes[], claims[], profile[], unitsPerYear,
+   *        universe }, — universe n'est pas un critère du moteur : l'écran le lit lui-même (accords.js, v2)
    *        evidence: { slot: mots exacts de la demande }, model }.
    * Seuls les critères vides côté règles sont remplis ; chaque valeur est revalidée contre les vocabulaires.
    * Les mots cités sont soulignés dans la demande comme ceux des règles (span marqué ai: true).
@@ -6771,7 +6772,7 @@
       },
     );
     if (notes.length && !(slots.taste && (slots.taste.notes || []).length)) {
-      notes = notes.slice(0, 2);
+      notes = notes.slice(0, 4); // v2 : comme les règles (extractTaste), jusqu'à 4 notes ; accords.js en garde 3
       slots.taste = {
         mode: notes.length > 1 ? 'accord' : 'unique',
         notes: notes,

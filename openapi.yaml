@@ -621,8 +621,13 @@ components:
         slots:
           type: object
           additionalProperties: true
+          description: >-
+            Critères du moteur (notes : 4 au plus), plus `universe` (boissons, laitier, nutrition, confiserie,
+            sale) : univers du produit nommé, relu à part par le modèle, écarté si la citation ne nomme qu'une
+            saveur ou contredit le type de produit reconnu par les règles.
           example:
             {
+              universe: 'nutrition',
               product: 'boisson-energisante',
               notes: ['framboise'],
               natural: 'exige',
