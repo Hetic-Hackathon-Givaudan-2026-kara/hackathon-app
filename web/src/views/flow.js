@@ -1,5 +1,6 @@
 /* Nota — parcours de demande : composeur et analyse du texte, besoin, précisions (questions, « Autre… »,
    projet), propositions. */
+
 import {
   AI,
   Art,
@@ -24,6 +25,7 @@ import {
   chipKind,
   colourOfValue,
   company,
+  compo,
   contact,
   contrastInk,
   createdAt,
@@ -31,6 +33,7 @@ import {
   cur2,
   day,
   dayLong,
+  dec1,
   dot,
   draft,
   esc,
@@ -41,6 +44,7 @@ import {
   has,
   ico,
   iconOf,
+  initials,
   itemName,
   itemNo,
   itemRef,
@@ -50,6 +54,8 @@ import {
   label,
   lang,
   later,
+  li,
+  loc,
   nIcon,
   newDraft,
   no,
@@ -71,6 +77,7 @@ import {
   rowOf,
   safe,
   saveSession,
+  sig,
   state,
   statusPill,
   sw,
@@ -85,8 +92,8 @@ import {
 } from '../ui.js';
 import { go } from '../app.js';
 import { startVoice, stopVoice } from '../voice.js';
-import { pickRefs, recommendFor } from '../lab.js';
-import { openOrderForm } from './forms.js';
+import { accKit, pickRefs, recommendFor } from '../lab.js';
+import { openOrderForm } from '../views/forms.js';
 
 /* ───────────────────────── Analysis with history (orders) ───────────────────────── */
 var EMPTY_A = {
@@ -98,11 +105,24 @@ var EMPTY_A = {
   deductions: [],
   missing: [],
 };
-function analyzeText(text) {
+/* opts (v2) : aiFrom = phrase dont la lecture de Qwen est reprise (texte d'origine quand des saveurs ont été
+   effacées du texte analysé) ; dropNotes = saveurs retirées par le client ; noTaste = sans aucune saveur. */
+function analyzeText(text, opts) {
+  var o = opts || {};
   var ctx = { orders: orders(), today: new Date() };
-  var ai = AI ? AI.peek(text) : null;
-  if (ai && ai.used)
-    ctx.ai = { slots: ai.slots, evidence: ai.evidence, model: ai.model };
+  var ai = AI ? AI.peek(o.aiFrom || text) : null;
+  if (ai && ai.used) {
+    var slots = Object.assign({}, ai.slots);
+    if (o.noTaste) {
+      delete slots.notes;
+      delete slots.custom;
+      delete slots.family;
+    } else if (o.dropNotes && slots.notes)
+      slots.notes = slots.notes.filter(function (n) {
+        return o.dropNotes.indexOf(n) < 0;
+      });
+    ctx.ai = { slots: slots, evidence: ai.evidence, model: ai.model };
+  }
   return (
     safe(function () {
       return E.analyze(text, ctx);
@@ -976,6 +996,22 @@ function startDraftFrom(text, a, anchorOrder) {
     d.rec = null;
     d.pick = 0;
     d.note = null;
+    d.dropNotes = [];
+    // ADR 0005 (v2) : l'univers du produit lu par Qwen (« sauce barbecue » → salé) évite la question ;
+    // une réponse du client n'est jamais remplacée, une ancienne lecture du modèle si.
+    var aiRead = AI ? AI.peek(text) : null;
+    var aiUni =
+      aiRead && aiRead.used && aiRead.slots ? aiRead.slots.universe : null;
+    if (aiUni && UNI[aiUni] && (!d.universe || d.universeAi)) {
+      d.universe = aiUni;
+      d.universeAi = {
+        model: aiRead.model,
+        words: (aiRead.evidence && aiRead.evidence.universe) || '',
+      };
+    } else if (d.universeAi) {
+      d.universe = null;
+      d.universeAi = null;
+    }
     var mods = (a.history && a.history.modifiers) || [];
     if (anchorOrder) {
       d.anchor = {
@@ -997,7 +1033,7 @@ function startDraftFrom(text, a, anchorOrder) {
     if (d.project) d.project.fromText = false;
   }
   ensureProject(d);
-  d.phase = E.nextQuestion(d.q) ? 'questions' : 'project';
+  d.phase = nextQ(d.q) ? 'questions' : 'project';
   state.draft = d;
   return d;
 }
@@ -1056,6 +1092,7 @@ var EXAMPLES = ['ex.demo', 'ex.2', 'ex.3', 'ex.4'];
 var HIST_EX = ['ex.hist1', 'ex.hist2'];
 function needHTML() {
   return (
+    '<section class="c-needstage" data-needstage><div class="c-hero__fallback" data-hero-fallback aria-hidden="true"></div><div class="c-needstage__in">' +
     flowbar(1) +
     '<div class="c-need">' +
     '<header class="c-head" data-reveal>' +
@@ -1067,7 +1104,7 @@ function needHTML() {
     '</p>' +
     '</header>' +
     '<div data-reveal>' +
-    composerHTML({ rows: 3 }) +
+    composerHTML({ rows: 3, glass: true }) +
     '</div>' +
     '<div class="c-under" data-reveal>' +
     '<div class="c-legend"><span><i data-kind="direct"></i>' +
@@ -1104,12 +1141,35 @@ function needHTML() {
     }).join('') +
     '</div>' +
     '</div>' +
-    '</div>'
+    '</div></div></section>'
   );
 }
+var NEED_PALETTE = [
+  '#F3EBD3',
+  '#DAE15A',
+  '#E8C98A',
+  '#C8374F',
+  '#7FB069',
+  '#F2A65A',
+];
 function needMount(root) {
   var d = draft();
-  mountComposer(root, { ctx: 'need' });
+  var stage = root.querySelector('[data-needstage]');
+  var field = stage
+    ? Mo.aromaField(stage, {
+        interactive: true,
+        palette: NEED_PALETTE,
+        origin: root.querySelector('[data-need]') || undefined,
+      })
+    : null;
+  if (field) {
+    own(field);
+    if (field.renderer !== 'none') {
+      var fb = root.querySelector('[data-hero-fallback]');
+      if (fb) fb.remove();
+    }
+  }
+  mountComposer(root, { ctx: 'need', field: field, glass: true });
   cmp.ta.value = d.typed != null ? d.typed : d.text || '';
   if (d.anchor && cmp.ta.value) {
     cmp.anchorId = d.anchor.orderId;
@@ -1291,7 +1351,7 @@ function clarifyMount(root) {
   if (state.restoreClar) {
     clar.dedsOpen = !!state.restoreClar.dedsOpen;
     clar.filter = state.restoreClar.filter;
-    clar.qslot = (E.nextQuestion(d.q) || {}).slot;
+    clar.qslot = (nextQ(d.q) || {}).slot;
     state.restoreClar = null;
   }
   clar.gauge = Mo.gauge(root.querySelector('[data-gauge]'), { size: 84 });
@@ -1329,24 +1389,75 @@ function paintAnalysis(animated, fromRect) {
   var und = (sum.understood || []).filter(function (u) {
     return u.slot !== 'history';
   });
-  syncChips(
-    box,
-    und.map(function (u) {
-      return {
-        key: u.slot + ':' + u.value,
-        label: typo(u.label),
-        html: understoodChip(u),
-      };
-    }),
-    {
-      animated: animated,
-      rectFor: function () {
-        return fromRect;
-      },
-      emptyKey: 'none:' + lang(),
-      emptyHTML: tx('an.none'),
+  var chipItems = und.map(function (u) {
+    return {
+      key: u.slot + ':' + u.value,
+      label: typo(u.label),
+      html: understoodChip(u),
+    };
+  });
+  if (d.universe && UNI[d.universe])
+    chipItems.unshift({
+      key: 'universe:' + d.universe,
+      label: t('uni.' + d.universe),
+      html:
+        '<span class="ui-chip c-understood c-chip--uni" data-key="universe:' +
+        esc(d.universe) +
+        '"' +
+        (d.universeAi
+          ? ' data-ai title="' +
+            esc(
+              t('tip.ai', {
+                model: d.universeAi.model,
+                words: d.universeAi.words,
+              }),
+            ) +
+            '"'
+          : '') +
+        '>' +
+        nIcon(UNI[d.universe].icon, 'c-ico--16') +
+        esc(t('uni.' + d.universe)) +
+        '</span>',
+    });
+  if (d.pairCustom && d.pairCustom.length)
+    chipItems.push({
+      key: 'bespoke:' + d.pairCustom.join(','),
+      label: d.pairCustom.join(', '),
+      html:
+        '<span class="ui-chip c-understood c-chip--bespoke" data-key="bespoke:' +
+        esc(d.pairCustom.join(',')) +
+        '">' +
+        esc(t('pair.custom')) +
+        ' · ' +
+        esc(d.pairCustom.join(', ')) +
+        '</span>',
+    });
+  var sp = splitParts(d); // V5.2: the split set in the studio, right after the accord
+  if (sp) {
+    var sk =
+        'split:' +
+        sp
+          .map(function (x) {
+            return x.id + x.pct;
+          })
+          .join(','),
+      at = chipItems.findIndex(function (x) {
+        return /^taste:/.test(x.key);
+      });
+    chipItems.splice(at >= 0 ? at + 1 : chipItems.length, 0, {
+      key: sk,
+      label: splitText(sp),
+      html: splitChipHTML(d, sk),
+    });
+  }
+  syncChips(box, chipItems, {
+    animated: animated,
+    rectFor: function () {
+      return fromRect;
     },
-  );
+    emptyKey: 'none:' + lang(),
+    emptyHTML: tx('an.none'),
+  });
 
   // deductions: the three most useful as one-liners, the rest behind « +N » (scrolls inside the card when open)
   var deds = sum.deductions || [];
@@ -1409,11 +1520,12 @@ function paintAnalysis(animated, fromRect) {
   clar.knownDed = seen;
 
   // open slots, including the project items — each one is a question to come
-  var q = d.phase === 'questions' ? E.nextQuestion(d.q) : null;
+  var q = d.phase === 'questions' ? nextQ(d.q) : null;
   var detail = {};
   (sum.missingDetail || []).forEach(function (m) {
     detail[m.slot] = m.label;
   });
+  if (fmtNeutral(d)) detail.format = t('fmt.miss');
   var miss = (sum.missing || []).slice();
   // older engines do not count the project: add its open items so the list stays honest
   var pr = d.project;
@@ -1497,8 +1609,8 @@ function modeNotes(d) {
       return fam && n.family === fam;
     }) ||
     noteById('fraise');
-  var second = null;
-  if (base && typeof E.pairings === 'function') {
+  var second = notesK[1] ? noteById(notesK[1]) : null; // V6.6: the accord the words already hold
+  if (!second && base && typeof E.pairings === 'function') {
     var pr = safe(function () {
       return E.pairings(base.id);
     }, null);
@@ -1525,6 +1637,176 @@ function pressedAttr(q, value) {
   var on = preselected(q) === value;
   return ' aria-pressed="' + on + '"' + (on ? ' data-was="1"' : '');
 }
+/* V5.7 — what the words already chose (a note or a family) stays visible above « une saveur ou un accord ? »,
+   removable in one click; « saveur unique » then needs no second pick */
+function preselItems(d) {
+  var st = d && d.q,
+    sl = (st && st.slots) || {},
+    tt = sl.taste,
+    out = [];
+  if (tt && tt.notes && tt.notes.length)
+    tt.notes.forEach(function (id) {
+      var n = noteById(id);
+      if (n) out.push({ id: id, label: n.label, color: n.color });
+    });
+  else if (sl.family) {
+    var fm = familyMeta(sl.family) || {};
+    out.push({
+      label: fm.label || label('family', sl.family),
+      color: fm.color || '#929C00',
+    });
+  }
+  return out;
+}
+function preselHTML(d) {
+  var it = preselItems(d);
+  if (!it.length)
+    return d.tasteCleared
+      ? '<p class="c-presel c-presel--none">' + tx('presel.none') + '</p>'
+      : '';
+  var nm = it
+    .map(function (x) {
+      return x.label;
+    })
+    .join(' + ');
+  if (
+    it.length > 1 &&
+    it.every(function (x) {
+      return x.id;
+    })
+  ) {
+    return (
+      '<div class="c-presel"><span class="c-presel__k">' +
+      tx('presel.k') +
+      '</span>' +
+      it
+        .map(function (x) {
+          return (
+            '<span class="c-presel__chip"><i style="--c:' +
+            esc(x.color) +
+            '"></i><span>' +
+            esc(x.label) +
+            '</span>' +
+            '<button type="button" data-act="taste-rm" data-note="' +
+            esc(x.id) +
+            '" aria-label="' +
+            esc(t('presel.rm1', { name: x.label })) +
+            '" title="' +
+            esc(t('presel.rm1', { name: x.label })) +
+            '">' +
+            ico('x', 'c-ico--14') +
+            '</button></span>'
+          );
+        })
+        .join('') +
+      '</div>'
+    );
+  }
+  return (
+    '<div class="c-presel"><span class="c-presel__k">' +
+    tx('presel.k') +
+    '</span>' +
+    '<span class="c-presel__chip">' +
+    it
+      .map(function (x) {
+        return '<i style="--c:' + esc(x.color) + '"></i>';
+      })
+      .join('') +
+    '<span>' +
+    esc(nm) +
+    '</span>' +
+    '<button type="button" data-act="taste-clear" aria-label="' +
+    esc(t('presel.rm', { name: nm })) +
+    '" title="' +
+    esc(t('presel.rm', { name: nm })) +
+    '">' +
+    ico('x', 'c-ico--14') +
+    '</button></span></div>'
+  );
+}
+function dropNote(st, id) {
+  var d = draft(),
+    text = d.text || st.text || '';
+  d.dropNotes = (d.dropNotes || []).concat([id]);
+  // ADR 0005 : les critères lus par Qwen (produit, cible…) restent ; seules les saveurs retirées partent
+  var a0 = analyzeText(text, { dropNotes: d.dropNotes });
+  if (!a0 || a0 === EMPTY_A) return null;
+  var blank = text;
+  (a0.spans || [])
+    .filter(function (x) {
+      return x.noteId && d.dropNotes.indexOf(x.noteId) >= 0;
+    })
+    .sort(function (x, y) {
+      return y.start - x.start;
+    })
+    .forEach(function (x) {
+      blank =
+        blank.slice(0, x.start) +
+        new Array(x.end - x.start + 1).join(' ') +
+        blank.slice(x.end);
+    });
+  var a = analyzeText(blank, { aiFrom: text, dropNotes: d.dropNotes });
+  if (!a || a === EMPTY_A) return null;
+  var ns = safe(function () {
+    return E.createState(a);
+  }, null);
+  if (!ns) return null;
+  var ans = st.answers || {};
+  Object.keys(ans).forEach(function (k) {
+    if (/^(tasteMode|note|pairing|family)$/.test(k)) return;
+    var v = ans[k];
+    ns =
+      safe(function () {
+        return E.answer(ns, k, v);
+      }, ns) || ns;
+  });
+  return ns;
+}
+function clearTaste(st) {
+  var d = draft();
+  var a = analyzeText(d.text || st.text || '', { noTaste: true });
+  if (!a || a === EMPTY_A) return null;
+  a = JSON.parse(JSON.stringify(a));
+  ['taste', 'family', 'familyGroup'].forEach(function (k) {
+    if (a.slots) delete a.slots[k];
+  });
+  a.understood = (a.understood || []).filter(function (u) {
+    return !/^(taste|family|familyGroup)$/.test(u.slot);
+  });
+  a.spans = (a.spans || []).filter(function (x) {
+    return !/^(taste|family|familyGroup)$/.test(x.slot || '');
+  });
+  var ns = safe(function () {
+    return E.createState(a);
+  }, null);
+  if (!ns) return null;
+  var ans = st.answers || {};
+  Object.keys(ans).forEach(function (k) {
+    if (/^(tasteMode|note|pairing|family)$/.test(k)) return;
+    var v = ans[k];
+    ns =
+      safe(function () {
+        return E.answer(ns, k, v);
+      }, ns) || ns;
+  });
+  var cu = st.custom || {};
+  Object.keys(cu).forEach(function (k) {
+    if (
+      /^(note|pairing|family|taste)$/.test(k) ||
+      typeof E.answerCustom !== 'function'
+    )
+      return;
+    ns =
+      safe(function () {
+        return E.answerCustom(
+          ns,
+          k,
+          cu[k] && (cu[k].text || cu[k].label || cu[k]),
+        );
+      }, ns) || ns;
+  });
+  return ns;
+}
 function modesHTML(q) {
   var d = draft(),
     cols = modeColours(d),
@@ -1535,6 +1817,7 @@ function modesHTML(q) {
     return '<i class="c-orb" style="--c:' + esc(c) + '"></i>';
   };
   return (
+    (q.slot === 'tasteMode' ? preselHTML(d) : '') +
     '<div class="c-modes" role="group" aria-label="' +
     esc(typo(q.title)) +
     '">' +
@@ -1804,7 +2087,7 @@ function pcardsHTML(q, bin) {
     esc(typo(q.title)) +
     '">' +
     q.options
-      .map(function (o) {
+      .map(function (o, i) {
         var m = optMeta(q.slot, o);
         return (
           '<button type="button" class="c-pcard" data-act="answer" data-slot="' +
@@ -1814,6 +2097,10 @@ function pcardsHTML(q, bin) {
           '"' +
           pressedAttr(q, o.value) +
           '>' +
+          '<i class="c-pcard__light" aria-hidden="true"></i>' +
+          (i < 9
+            ? '<kbd class="c-key" aria-hidden="true">' + (i + 1) + '</kbd>'
+            : '') +
           '<span class="c-pcard__ico">' +
           nIcon(m.icon) +
           '</span>' +
@@ -1860,14 +2147,858 @@ function pairBase(q) {
 }
 function pairingHTML(q) {
   var b = pairBase(q);
+  // the orbit and its bar share one frame, so the dosing studio can grow out of the bar over the orbit
   return (
+    '<div class="c-accord" data-accord>' +
     '<div class="ui-stage c-orbit" data-orbit style="--c:' +
     esc(b.color) +
     '"></div>' +
+    '<div class="c-pairbar" data-pairbar></div>' +
+    '</div>' +
     (allowCustom(q)
       ? '<div class="c-orbit-other">' + otherHTML(q) + '</div>'
       : '')
   );
+}
+/* V5 — an accord holds as many notes as the client wants; a bar shows the blend and validates it.
+   V5.2 — the selection and the studio (split, application, open) live in d.pairDraft while the step is on screen,
+   so a language switch or a reload gives the same accord back. */
+function pairSelInit(q) {
+  var pre = preselected(q),
+    pd = draft().pairDraft,
+    base = pairBase(q).noteId;
+  var src =
+    pd && pd.base === base && !pre ? pd.sel : pre ? String(pre).split('+') : [];
+  clar.pairSel = (src || []).filter(function (id) {
+    return (!!noteById(id) || !!pairExtraOf(id)) && id !== base;
+  });
+  clar.pairQ = q;
+  var d = draft(),
+    ids = [base].concat(clar.pairSel);
+  // a split validated earlier for the same notes (back navigation) comes back as « touched »
+  var prev =
+    pd && pd.base === base && pd.split
+      ? pd.split
+      : d.split && sameSet(Object.keys(d.split), ids)
+        ? d.split
+        : null;
+  clar.studio = {
+    split: prev,
+    app: (pd && pd.base === base && pd.app) || d.splitApp || null,
+    touched: !!(pd && pd.base === base ? pd.touched : prev),
+    focus: pd && pd.base === base ? pd.focus : null,
+    open: false,
+    h: null,
+  };
+}
+function sameSet(a, b) {
+  return (
+    a.length === b.length &&
+    a.every(function (x) {
+      return b.indexOf(x) >= 0;
+    })
+  );
+}
+function pairNote(id) {
+  var n = noteById(id);
+  if (n) return noteFlavour(n);
+  var x = pairExtraOf(id);
+  return x
+    ? { label: x.label, color: x.color }
+    : { label: cap(String(id).replace(/-/g, ' ')), color: '#929C00' };
+}
+/* V5.7 — notes added from « Autre arôme… » join the orbit as satellites (catalogue notes outside the suggestions,
+   or bespoke words marked « Sur mesure »); nothing is committed until « Valider l'accord » */
+function pairExtras() {
+  var d = draft(),
+    q = clar && clar.pairQ,
+    b = q ? pairBase(q).noteId : null,
+    px = d.pairExtra;
+  return px && px.base === b ? px.items : [];
+}
+function pairExtraOf(id) {
+  return (
+    pairExtras().find(function (x) {
+      return x.id === id;
+    }) || null
+  );
+}
+function isBespoke(id) {
+  return /^x:/.test(String(id || ''));
+}
+function pairSats(q) {
+  var sats = q.options.map(function (o) {
+    var m = optMeta('pairing', o);
+    return {
+      value: o.value,
+      label: o.label,
+      color: m.color,
+      ink: m.ink,
+      icon: m.icon,
+      art: artIdOf('pairing', o.value, m.family),
+      kindLabel: m.kindLabel || '',
+      why: m.why || '',
+    };
+  });
+  pairExtras().forEach(function (x) {
+    if (
+      sats.some(function (s) {
+        return s.value === x.id;
+      })
+    )
+      return;
+    if (isBespoke(x.id))
+      sats.push({
+        value: x.id,
+        label: x.label,
+        color: x.color,
+        ink: contrastInk(x.color),
+        icon: x.art || 'drop',
+        art: x.art || 'drop',
+        kindLabel: t('pair.custom'),
+        why: t('pair.customWhy'),
+      });
+    else {
+      var m = optMeta('pairing', { value: x.id }),
+        n = noteById(x.id);
+      sats.push({
+        value: x.id,
+        label: n ? n.label : x.label,
+        color: m.color,
+        ink: m.ink,
+        icon: m.icon,
+        art: artIdOf('pairing', x.id, m.family),
+        kindLabel: t('pair.added'),
+        why: t('pair.addedWhy'),
+      });
+    }
+  });
+  return sats;
+}
+function mountPairOrbit(el, q) {
+  if (clar.pairOrb) {
+    var old = clar.pairOrb;
+    safe(function () {
+      old.destroy();
+    });
+    clar.rh = clar.rh.filter(function (h) {
+      return h !== old;
+    });
+    clar.pairOrb = null;
+  }
+  el.innerHTML = '';
+  var b = pairBase(q);
+  var orb = Mo.orbit(el, {
+    center: {
+      label: b.label,
+      color: b.color,
+      ink: b.ink,
+      icon: b.icon,
+      art: b.noteId,
+      id: b.noteId,
+      value: b.noteId,
+    },
+    satellites: pairSats(q),
+    label: typo(q.title),
+    multi: true,
+    values: clar.pairSel.slice(),
+    onChange: function (vals, v, on) {
+      pairSet(v, on);
+    },
+  });
+  clar.pairOrb = orb;
+  if (orb) clar.rh.push(orb);
+  else {
+    el.classList.remove('ui-stage');
+    el.classList.add('c-orbit--flat');
+    el.innerHTML = pairFallbackHTML(q);
+  }
+  return orb;
+}
+/* V6.4 — an accord holds 3 scents at most: the base note and two partners */
+var PAIR_MAX = 3;
+function pairFull() {
+  return !!clar && (clar.pairSel || []).length >= PAIR_MAX - 1;
+}
+function pairMaxNote(id) {
+  if (clar && clar.pairOrb && clar.pairOrb.set && id)
+    safe(function () {
+      clar.pairOrb.set(id, false);
+    });
+  var fb =
+    id &&
+    clar &&
+    clar.right &&
+    clar.right.querySelector('.c-pair[data-value="' + cssEsc(id) + '"]');
+  if (fb) {
+    fb.setAttribute('aria-pressed', 'false');
+    fb.classList.remove('is-on');
+  }
+  var A = accKit(),
+    b = clar && clar.pairQ ? pairBase(clar.pairQ) : null;
+  toast(A ? A.t('maxPair', { base: b ? b.label : '' }) : '2');
+}
+function pairAdd(item) {
+  if (!clar || !clar.pairQ || !item || !item.id) return;
+  var d = draft(),
+    q = clar.pairQ,
+    base = pairBase(q).noteId;
+  if (item.id === base) return;
+  if ((clar.pairSel || []).indexOf(item.id) < 0 && pairFull()) {
+    pairMaxNote(null);
+    if (clar.other) {
+      clar.other.input.value = '';
+      safe(paintSug);
+      safe(otherClose);
+    }
+    return;
+  }
+  var inSats = q.options.some(function (o) {
+    return o.value === item.id;
+  });
+  if (!inSats) {
+    if (!d.pairExtra || d.pairExtra.base !== base)
+      d.pairExtra = { base: base, items: [] };
+    if (
+      !d.pairExtra.items.some(function (x) {
+        return x.id === item.id;
+      })
+    )
+      d.pairExtra.items.push(item);
+  }
+  if ((clar.pairSel || []).indexOf(item.id) < 0)
+    (clar.pairSel = clar.pairSel || []).push(item.id);
+  var el = clar.right && clar.right.querySelector('[data-orbit]');
+  if (!inSats && el) mountPairOrbit(el, q);
+  else if (clar.pairOrb && clar.pairOrb.set)
+    safe(function () {
+      clar.pairOrb.set(item.id, true);
+    });
+  if (clar.other) {
+    clar.other.input.value = '';
+    safe(paintSug);
+    safe(otherClose);
+  }
+  studioNotesChanged();
+  paintPairBar();
+  saveSession();
+}
+function paintPairBar() {
+  if (!clar) return;
+  var bar = clar.right && clar.right.querySelector('[data-pairbar]');
+  if (!bar) return;
+  var q = clar.pairQ,
+    b = q ? pairBase(q) : null,
+    sel = clar.pairSel || [];
+  var all = (
+    b
+      ? [{ id: b.noteId, f: { label: b.label, color: b.color }, base: true }]
+      : []
+  ).concat(
+    sel.map(function (id) {
+      return { id: id, f: pairNote(id) };
+    }),
+  );
+  var grad = all
+    .map(function (x) {
+      return x.f.color;
+    })
+    .filter(Boolean);
+  var sp =
+      sel.length && clar.studio && clar.studio.touched ? studioShares() : null,
+    can = studioIds().length > 1 && !!studioKit();
+  bar.style.setProperty(
+    '--blend',
+    grad.length > 1
+      ? 'linear-gradient(90deg,' + grad.join(',') + ')'
+      : grad[0] || 'var(--olive)',
+  );
+  bar.innerHTML =
+    '<div class="c-pairbar__in">' +
+    '<span class="c-pairbar__k"><i class="c-pairbar__orb" aria-hidden="true"></i><span><strong>' +
+    tx('pair.bar') +
+    '</strong><small>' +
+    tx(sel.length ? (sp ? 'studio.barSet' : 'pair.hint') : 'pair.none') +
+    '</small></span></span>' +
+    '<span class="c-pairbar__chips" aria-live="polite">' +
+    all
+      .map(function (x, i) {
+        var share = sp
+          ? ' <b class="c-pairbar__pct">' + esc(pct(sp[i])) + '</b>'
+          : '';
+        // V5.2: a chip opens the studio on its note (once the accord has a partner)
+        var label = can
+          ? '<button type="button" class="c-pairbar__cbtn" data-act="studio-open" data-value="' +
+            esc(x.id) +
+            '" aria-label="' +
+            esc(t('studio.openFocus', { name: x.f.label })) +
+            '"><i aria-hidden="true"></i>' +
+            esc(x.f.label) +
+            share +
+            '</button>'
+          : '<i aria-hidden="true"></i>' + esc(x.f.label) + share;
+        return (
+          (i
+            ? '<span class="c-pairbar__plus" aria-hidden="true">+</span>'
+            : '') +
+          '<span class="c-pairbar__chip' +
+          (x.base ? ' is-base' : '') +
+          (can ? ' has-btn' : '') +
+          '" style="--c:' +
+          esc(x.f.color || '#929C00') +
+          '">' +
+          label +
+          (x.base
+            ? ''
+            : '<button type="button" data-act="pair-rm" data-value="' +
+              esc(x.id) +
+              '" aria-label="' +
+              esc(t('pair.rm', { name: x.f.label })) +
+              '">' +
+              ico('x', 'c-ico--14') +
+              '</button>') +
+          '</span>'
+        );
+      })
+      .join('') +
+    '</span>' +
+    (studioKit()
+      ? '<button type="button" class="ui-btn c-pairbar__dose' +
+        (sp ? ' is-set' : '') +
+        '" data-act="studio-open" aria-haspopup="dialog" aria-label="' +
+        tx('studio.open') +
+        '"' +
+        (sel.length ? '' : ' disabled') +
+        '>' +
+        ico('sliders') +
+        '<span class="c-pairbar__dl">' +
+        tx('studio.open') +
+        '</span><span class="c-pairbar__ds" aria-hidden="true">' +
+        tx('studio.openShort') +
+        '</span></button>'
+      : '') +
+    '<button type="button" class="ui-btn ui-btn--primary c-pairbar__go" data-act="pair-commit"' +
+    (sel.length ? '' : ' disabled') +
+    '>' +
+    tx('pair.go') +
+    (sel.length
+      ? ' <span class="c-pairbar__n">' + (sel.length + 1) + '</span>'
+      : '') +
+    ico('arrowRight') +
+    '</button>' +
+    '</div>';
+}
+function pairSet(id, on) {
+  if (!clar || !id) return;
+  var sel = (clar.pairSel = clar.pairSel || []),
+    at = sel.indexOf(id);
+  if (on == null) on = at < 0;
+  if (on && at < 0 && pairFull()) {
+    pairMaxNote(id);
+    return;
+  }
+  if (on && at < 0) sel.push(id);
+  else if (!on && at >= 0) sel.splice(at, 1);
+  if (clar.pairOrb && clar.pairOrb.set)
+    safe(function () {
+      clar.pairOrb.set(id, on);
+    });
+  var fb =
+    clar.right &&
+    clar.right.querySelector('.c-pair[data-value="' + cssEsc(id) + '"]');
+  if (fb) {
+    fb.setAttribute('aria-pressed', String(on));
+    fb.classList.toggle('is-on', on);
+  }
+  studioNotesChanged();
+  paintPairBar();
+}
+function pairCommit() {
+  if (!clar || clar.busy || !(clar.pairSel || []).length) return;
+  var d = draft(),
+    all = clar.pairSel.join('+');
+  var known = clar.pairSel.filter(function (id) {
+      return !!noteById(id);
+    }),
+    bespoke = clar.pairSel.filter(isBespoke);
+  var labels = bespoke.map(function (id) {
+    return (pairExtraOf(id) || {}).label || id.slice(2);
+  });
+  clar.busy = true;
+  studioStore(d);
+  d.pairCustom = known.length && labels.length ? labels : null;
+  var host = clar.right.querySelector('[data-orbit]');
+  var neu = known.length
+    ? safe(function () {
+        return E.answer(d.q, 'pairing', known.join('+'));
+      }, null)
+    : typeof E.answerCustom === 'function'
+      ? safe(function () {
+          return E.answerCustom(d.q, 'pairing', labels.join(' + '));
+        }, null)
+      : null;
+  if (!neu) {
+    clar.busy = false;
+    return;
+  }
+  commitAnswer(
+    neu,
+    host ? host.getBoundingClientRect() : null,
+    reduced() ? 0 : 420,
+    { slot: 'pairing', value: all },
+  );
+}
+
+/* ───────── V5.2 · Studio d'accord: dose the accord (split, application, harmony, profile, price) — optional, never a step ───────── */
+function studioKit() {
+  var S = window.NotaStudio;
+  return S && S.model && typeof S.mount === 'function' ? S : null;
+}
+function studioIds() {
+  var q = clar && clar.pairQ;
+  return q
+    ? [pairBase(q).noteId].concat(
+        (clar.pairSel || []).filter(function (id) {
+          return !!noteById(id);
+        }),
+      )
+    : [];
+}
+/* the current split as integers aligned with studioIds(): what the client set, reconciled with the current notes */
+function studioShares() {
+  var S = studioKit(),
+    ids = studioIds();
+  if (!S || ids.length < 2) return null;
+  return safe(function () {
+    return S.model.reconcile(ids, clar.studio && clar.studio.split);
+  }, null);
+}
+function studioNotes() {
+  var q = clar.pairQ,
+    b = pairBase(q),
+    opts = q.options || [];
+  var pl =
+    safe(function () {
+      return typeof E.pairings === 'function' ? E.pairings(b.noteId) : [];
+    }, []) || [];
+  var bn = noteById(b.noteId);
+  return [
+    {
+      id: b.noteId,
+      label: b.label,
+      color: b.color || '#D8475C',
+      sub: (bn && (bn.groupLabel || bn.familyLabel)) || '',
+    },
+  ].concat(
+    (clar.pairSel || []).map(function (id) {
+      var o =
+          opts.find(function (x) {
+            return x.value === id;
+          }) ||
+          pl.find(function (x) {
+            return x.value === id;
+          }) ||
+          {},
+        f = pairNote(id),
+        n = noteById(id);
+      return {
+        id: id,
+        label: f.label,
+        color: f.color || '#929C00',
+        kindLabel: o.kindLabel || '',
+        why: o.why || '',
+        sub: (n && (n.groupLabel || n.familyLabel)) || '',
+      };
+    }),
+  );
+}
+function studioApp() {
+  var S = studioKit(),
+    st = clar.studio || {};
+  if (st.app) return st.app;
+  return S ? S.model.appFromSlots((draft().q || {}).slots) : 'eau';
+}
+/* engine count of compatible references for the accord, as if the client had answered the application */
+function studioCompat(appId) {
+  var S = studioKit(),
+    st = clar && clar.studio;
+  if (!S || !st) return null;
+  var key = (clar.pairSel || []).join('+') + '|' + appId + '|' + lang();
+  if (st.cc && st.cc.key === key) return st.cc.v;
+  var A = S.model.APPS[appId] || {},
+    d = draft();
+  var v = safe(function () {
+    var s = E.answer(d.q, 'pairing', clar.pairSel.join('+'));
+    if (A.product) s = E.answer(s, 'product', A.product);
+    if (A.format) s = E.answer(s, 'format', A.format);
+    var r = E.recommend(s) || {};
+    return {
+      count:
+        typeof r.compatible === 'number'
+          ? r.compatible
+          : (r.picks || []).length,
+      top: r.picks && r.picks[0] ? sig(r.picks[0].ref) : null,
+    };
+  }, null);
+  st.cc = { key: key, v: v };
+  return v;
+}
+function studioSave() {
+  if (!clar || !clar.pairQ || !clar.studio) return;
+  var st = clar.studio;
+  draft().pairDraft = {
+    base: pairBase(clar.pairQ).noteId,
+    sel: (clar.pairSel || []).slice(),
+    split: st.split || null,
+    app: st.app || null,
+    touched: !!st.touched,
+    open: !!st.open,
+    focus: st.focus || null,
+  };
+  saveSession();
+}
+/* « Valider l'accord » / « Valider ce dosage »: the split goes into the draft only if the client set it */
+function studioStore(d) {
+  var st = clar && clar.studio,
+    sh = st && st.touched ? studioShares() : null;
+  if (sh) {
+    var ids = studioIds(),
+      out = {};
+    ids.forEach(function (id, i) {
+      out[id] = sh[i];
+    });
+    d.split = out;
+    d.splitApp = studioApp();
+  } else {
+    delete d.split;
+    delete d.splitApp;
+  }
+  d.pairDraft = null;
+}
+function studioNotesChanged() {
+  var st = clar && clar.studio;
+  if (!st) return;
+  var sh = studioShares();
+  if (st.touched && sh) {
+    var ids = studioIds(),
+      m = {};
+    ids.forEach(function (id, i) {
+      m[id] = sh[i];
+    });
+    st.split = m;
+  }
+  if (st.h) {
+    if (!(clar.pairSel || []).length) studioClose(true);
+    else
+      safe(function () {
+        st.h.setNotes(studioNotes(), sh);
+      });
+  }
+  studioSave();
+}
+/* tablets, phones and short screens get the studio as a full-height sheet */
+function studioMobile() {
+  return window.matchMedia
+    ? window.matchMedia('(max-width: 1024px), (max-height: 640px)').matches
+    : window.innerWidth <= 1024;
+}
+function studioInert(on) {
+  document.documentElement.classList.toggle(
+    'is-studio-lock',
+    !!on && studioMobile(),
+  );
+  var wrap = clar && clar.right && clar.right.querySelector('[data-accord]');
+  if (!wrap) return;
+  wrap.classList.toggle('is-studio', on);
+  [
+    wrap.querySelector('.m-orbit'),
+    wrap.querySelector('[data-orbit] .c-pairs'),
+    wrap.querySelector('[data-pairbar]'),
+  ].forEach(function (el) {
+    if (!el) return;
+    if (on) {
+      el.setAttribute('inert', '');
+      el.setAttribute('aria-hidden', 'true');
+    } else {
+      el.removeAttribute('inert');
+      el.removeAttribute('aria-hidden');
+    }
+  });
+}
+function studioOpen(focusId, o) {
+  o = o || {};
+  var S = studioKit();
+  if (!S || !clar || !clar.pairQ || clar.busy || studioIds().length < 2) return;
+  var st = (clar.studio = clar.studio || {
+    split: null,
+    app: null,
+    touched: false,
+    focus: null,
+    open: false,
+    h: null,
+  });
+  if (st.h) {
+    if (focusId) st.h.setFocus(focusId);
+    return;
+  }
+  var wrap = clar.right.querySelector('[data-accord]'),
+    bar = wrap && wrap.querySelector('[data-pairbar]');
+  if (!wrap) return;
+  var mobile = studioMobile(),
+    inset = 0;
+  if (!mobile && bar) {
+    // when the bar is stuck above its slot, the panel ends where the bar visibly ends
+    var wr = wrap.getBoundingClientRect(),
+      bi = bar.querySelector('.c-pairbar__in'),
+      orb = wrap.querySelector('[data-orbit]');
+    if (bi && orb)
+      inset = Math.max(
+        0,
+        Math.min(
+          wr.bottom - bi.getBoundingClientRect().bottom,
+          wr.bottom - orb.getBoundingClientRect().bottom - 12,
+        ),
+      );
+  }
+  st.focus = focusId || (o.restore ? st.focus : null);
+  st.open = true;
+  var reducedNow = reduced() || !!o.instant;
+  var h = safe(function () {
+    return S.mount(wrap, {
+      notes: studioNotes(),
+      shares: studioShares(),
+      app: studioApp(),
+      focus: st.focus,
+      touched: st.touched,
+      mobile: mobile,
+      bottom: inset,
+      t: t,
+      fmt: {
+        pct: pct,
+        pct2: function (v) {
+          return fmtPct2(v);
+        },
+        perKg: perKg,
+        eur: eur,
+        num: num,
+        dec1: dec1,
+      },
+      art: function (id, size, color) {
+        return artSVG(artIdOf('pairing', id), size, color);
+      },
+      noteStyle: noteStyle,
+      reduced: function () {
+        return reducedNow || reduced();
+      },
+      compat: studioCompat,
+      refName: function (r) {
+        return sig(r);
+      },
+      from: function () {
+        var c = wrap.querySelector('.c-pairbar__in');
+        return c ? c.getBoundingClientRect() : null;
+      },
+      chips: function () {
+        var out = {};
+        wrap.querySelectorAll('.c-pairbar__chip').forEach(function (c) {
+          var b = c.querySelector('[data-value]'),
+            i = c.querySelector('i');
+          if (b && i)
+            out[b.getAttribute('data-value')] = i.getBoundingClientRect();
+        });
+        return out;
+      },
+      onChange: function (s) {
+        st.split = s.shares;
+        st.app = s.app;
+        st.focus = s.focus;
+        st.touched = s.touched;
+        studioSave();
+      },
+      onClose: function () {
+        studioClose();
+      },
+      onCommit: function (s) {
+        st.split = s.shares;
+        st.app = s.app;
+        st.touched = true;
+        studioCommit();
+      },
+      onGrow: function () {
+        if (st.h) studioFit(st.h, !reduced());
+      },
+    });
+  }, null);
+  if (!h) {
+    st.open = false;
+    return;
+  }
+  st.h = h;
+  clar.rh.push({
+    destroy: function () {
+      if (st.h === h) {
+        st.h = null;
+      }
+      studioInert(false);
+      h.destroy();
+    },
+  });
+  studioInert(true);
+  if (bar) bar.classList.add('is-under');
+  // bring the whole studio into view; after a language switch, once the screen has put its scroll back
+  if (!mobile) {
+    if (o.restore)
+      later(function () {
+        if (st.h === h) studioFit(h, false);
+      }, 0);
+    else studioFit(h, !reducedNow);
+  }
+  if (!o.restore || o.focusTitle)
+    later(
+      function () {
+        if (st.h === h) h.focusTitle();
+      },
+      reducedNow ? 0 : 80,
+    );
+  studioSave();
+}
+function studioFit(h, smooth) {
+  var r = h.el.getBoundingClientRect(),
+    vh = window.innerHeight,
+    dy = 0;
+  if (r.height <= vh - 20) {
+    if (r.bottom > vh - 8) dy = r.bottom - (vh - 8);
+    if (r.top - dy < 8) dy = r.top - 8;
+  } else dy = r.top - 8;
+  if (Math.abs(dy) > 2)
+    window.scrollTo({
+      top: Math.max(0, window.scrollY + dy),
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+}
+function studioClose(instant) {
+  var st = clar && clar.studio;
+  if (!st || !st.h) return;
+  var h = st.h,
+    wrap = clar.right.querySelector('[data-accord]'),
+    bar = wrap && wrap.querySelector('[data-pairbar]');
+  st.open = false;
+  st.h = null;
+  studioSave();
+  var done = function () {
+    studioInert(false);
+    if (bar) bar.classList.remove('is-under');
+    paintPairBar();
+    var back = bar && bar.querySelector('.c-pairbar__dose');
+    if (back && !back.disabled)
+      safe(function () {
+        back.focus({ preventScroll: true });
+      });
+  };
+  if (instant) {
+    h.destroy();
+    done();
+  } else h.close(done);
+}
+function studioCommit() {
+  var st = clar && clar.studio;
+  if (!st || clar.busy) return;
+  st.touched = true;
+  // the phone sheet folds back into the bar as the answer lands; the desktop panel leaves with the question
+  if (st.h && studioMobile()) {
+    var h = st.h;
+    st.h = null;
+    st.open = false;
+    h.close(function () {
+      studioInert(false);
+    });
+  }
+  pairCommit();
+}
+function fmtPct2(v) {
+  // « 0,09 % »: liquid dosages need two decimals
+  try {
+    return new Intl.NumberFormat(loc(), {
+      style: 'percent',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format((v || 0) / 100);
+  } catch {
+    return pct(v);
+  }
+}
+/* « Fraise 50 % · Rhubarbe 28 % · Vanille 22 % » — the validated split of the current accord, when there is one */
+function splitParts(d) {
+  var s = d && d.split;
+  if (!s) return null;
+  var notes = tasteOf(d).notes || [],
+    ids = Object.keys(s);
+  if (notes.length < 2 || !sameSet(ids, notes)) return null;
+  return notes.map(function (id) {
+    var f = pairNote(id);
+    return {
+      id: id,
+      label: f.label,
+      color: f.color || '#929C00',
+      pct: +s[id] || 0,
+    };
+  });
+}
+function splitText(parts) {
+  return parts
+    .map(function (p) {
+      return p.label + NB + pct(p.pct);
+    })
+    .join(' · ');
+}
+function splitChipHTML(d, key) {
+  var parts = splitParts(d);
+  if (!parts) return '';
+  return (
+    '<span class="ui-chip c-splitchip"' +
+    (key ? ' data-key="' + esc(key) + '"' : '') +
+    ' title="' +
+    tx('split.tip') +
+    '">' +
+    '<i class="c-splitchip__bar" aria-hidden="true">' +
+    parts
+      .map(function (p) {
+        return (
+          '<i style="--c:' + esc(p.color) + ';flex:' + p.pct + ' 1 0"></i>'
+        );
+      })
+      .join('') +
+    '</i>' +
+    esc(splitText(parts)) +
+    '</span>'
+  );
+}
+function withSplit(text, d) {
+  if (d && d.pairCustom && d.pairCustom.length) {
+    var cl = t('pair.req', { list: d.pairCustom.join(', ') });
+    text = String(text == null ? '' : text);
+    if (text.indexOf(cl) < 0)
+      text = (text.trim() ? text.trim() + ' — ' : '') + cl;
+  }
+  var parts = splitParts(d);
+  if (!parts) return text;
+  var line = t('split.req', { list: splitText(parts) });
+  text = String(text == null ? '' : text);
+  return text.indexOf(line) >= 0
+    ? text
+    : (text.trim() ? text.trim() + ' — ' : '') + line;
+}
+function withSplitPayload(p, d) {
+  var parts = splitParts(d);
+  if (!parts || !p) return p;
+  p.accordSplit = {
+    notes: parts.map(function (x) {
+      return { id: x.id, pct: x.pct };
+    }),
+    application: d.splitApp || null,
+    indicative: true,
+  };
+  return p;
 }
 function pairFallbackHTML(q) {
   return (
@@ -1878,11 +3009,11 @@ function pairFallbackHTML(q) {
       .map(function (o) {
         var m = optMeta('pairing', o);
         return (
-          '<button type="button" class="c-pair" data-act="answer" data-slot="pairing" data-value="' +
+          '<button type="button" class="c-pair" data-act="pair-toggle" data-slot="pairing" data-value="' +
           esc(o.value) +
-          '"' +
-          pressedAttr(q, o.value) +
-          '>' +
+          '" aria-pressed="' +
+          (((clar && clar.pairSel) || []).indexOf(o.value) >= 0) +
+          '">' +
           sw({
             color: m.color,
             ink: m.ink,
@@ -2003,7 +3134,7 @@ function paintRight(animated, opts) {
   if (!clar) return;
   opts = opts || {};
   var d = draft();
-  var q = d.phase === 'questions' ? E.nextQuestion(d.q) : null;
+  var q = d.phase === 'questions' ? nextQ(d.q) : null;
   if (!q) d.phase = 'project';
   if (
     !opts.keepFilter &&
@@ -2059,6 +3190,31 @@ function paintRight(animated, opts) {
 }
 function mountQuestion(host, q) {
   var kind = qKind(q);
+  clar.pairQ = null;
+  clar.pairOrb = null;
+  clar.studio = null;
+  var pc = host.querySelectorAll('.c-pcard');
+  if (pc.length && !reduced()) {
+    var lit = function (e) {
+      var b = e.target.closest && e.target.closest('.c-pcard');
+      if (!b) return;
+      var r = b.getBoundingClientRect();
+      b.style.setProperty(
+        '--mx',
+        (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%',
+      );
+      b.style.setProperty(
+        '--my',
+        (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%',
+      );
+    };
+    host.addEventListener('pointermove', lit);
+    clar.rh.push({
+      destroy: function () {
+        host.removeEventListener('pointermove', lit);
+      },
+    });
+  }
   if (kind === 'grid') {
     var search = host.querySelector('[data-other-search]');
     if (search) otherOpen(search, true);
@@ -2084,46 +3240,30 @@ function mountQuestion(host, q) {
     }
   } else if (kind === 'pairing') {
     var el = host.querySelector('[data-orbit]');
-    var b = pairBase(q);
-    var sats = q.options.map(function (o) {
-      var m = optMeta('pairing', o);
-      return {
-        value: o.value,
-        label: o.label,
-        color: m.color,
-        ink: m.ink,
-        icon: m.icon,
-        art: artIdOf('pairing', o.value, m.family),
-        kindLabel: m.kindLabel || '',
-        why: m.why || '',
-      };
-    });
-    var orb = Mo.orbit(el, {
-      center: {
-        label: b.label,
-        color: b.color,
-        ink: b.ink,
-        icon: b.icon,
-        art: b.noteId,
-        id: b.noteId,
-        value: b.noteId,
-      },
-      satellites: sats,
-      label: typo(q.title),
-      value: preselected(q) || undefined,
-      onPick: function (v) {
-        pickPairing(v);
-      },
-    });
-    if (orb) clar.rh.push(orb);
-    else {
-      el.classList.remove('ui-stage');
-      el.classList.add('c-orbit--flat');
-      el.innerHTML = pairFallbackHTML(q);
-    }
+    pairSelInit(q);
+    mountPairOrbit(el, q);
+    paintPairBar();
+    // V5.2: the studio was open (language switch, reload): it comes back as it was, without the entrance
+    var pd = draft().pairDraft;
+    if (pd && pd.open && pd.base === pairBase(q).noteId && clar.pairSel.length)
+      studioOpen(pd.focus, { restore: true, instant: true });
   }
 }
 function pickPairing(value) {
+  if (clar && clar.pairQ && noteById(value)) {
+    var inSats =
+      clar.pairQ.options.some(function (o) {
+        return o.value === value;
+      }) || !!pairExtraOf(value);
+    if (inSats) {
+      pairSet(value, true);
+      if (clar.other) {
+        clar.other.input.value = '';
+        paintSug();
+      }
+    } else pairAdd({ id: value, label: noteById(value).label });
+    return;
+  }
   if (!clar || clar.busy) return;
   clar.busy = true;
   var c = clar;
@@ -2132,6 +3272,9 @@ function pickPairing(value) {
       if (clar !== c || state.view !== 'clarify') return;
       var d = draft();
       var host = c.right.querySelector('[data-orbit]');
+      d.pairDraft = null;
+      delete d.split;
+      delete d.splitApp; // a free-text accord: no studio split applies
       commitAnswer(
         E.answer(d.q, 'pairing', value),
         host ? host.getBoundingClientRect() : null,
@@ -2153,7 +3296,7 @@ function commitAnswer(newQ, rect, delay, ans) {
   d.preselect = null;
   d.q = newQ;
   d.rec = null;
-  if (!E.nextQuestion(d.q)) d.phase = 'project';
+  if (!nextQ(d.q)) d.phase = 'project';
   saveSession();
   paintAnalysis(true, rect);
   later(function () {
@@ -2184,6 +3327,57 @@ function answerQuestion(el, value) {
     pickPairing(value);
     return;
   }
+  if (slot === 'tasteMode' && value === 'unique') {
+    var sl0 = (d.q && d.q.slots) || {},
+      mix =
+        !(sl0.taste && sl0.taste.notes && sl0.taste.notes.length) && sl0.family
+          ? (E.NOTES || []).find(function (n) {
+              return n.family === sl0.family && /-melange$/.test(n.id);
+            })
+          : null;
+    if (mix) {
+      var s1 = safe(function () {
+        return E.answer(d.q, 'tasteMode', 'unique');
+      }, null);
+      var s2 =
+        s1 &&
+        safe(function () {
+          return E.answer(s1, 'note', mix.id);
+        }, null);
+      if (s2) {
+        commitAnswer(s2, rect, reduced() ? 0 : 360, {
+          slot: slot,
+          value: value,
+        });
+        return;
+      }
+    }
+  }
+  if (slot === 'universe') {
+    d.universe = value || 'any';
+    d.universeAi = null;
+    commitAnswer(d.q, rect, value === null || reduced() ? 0 : 360, {
+      slot: slot,
+      value: value,
+    });
+    return;
+  }
+  if (
+    slot === 'product' &&
+    /^custom:/.test(value || '') &&
+    typeof E.answerCustom === 'function'
+  ) {
+    var lbl = t('px.' + value.slice(7));
+    commitAnswer(
+      safe(function () {
+        return E.answerCustom(d.q, 'product', lbl);
+      }, null),
+      rect,
+      reduced() ? 0 : 360,
+      { slot: slot, value: value },
+    );
+    return;
+  }
   commitAnswer(
     safe(function () {
       return E.answer(d.q, slot, value);
@@ -2192,6 +3386,257 @@ function answerQuestion(el, value) {
     value === null || reduced() ? 0 : 360,
     { slot: slot, value: value },
   );
+}
+/* V5.6 — the product category comes first: Nota is not a drinks-only tool. Answered app-side (d.universe), it
+   filters the product question, adapts the pairing copy, and is inferred when the words already name a product. */
+var UNI = {
+  boissons: {
+    icon: 'bouteille',
+    products: [
+      'eau-aromatisee',
+      'soda',
+      'boisson-energisante',
+      'boisson-vegetale',
+      'the-infusion',
+      'boisson-proteinee',
+    ],
+    extra: [],
+  },
+  laitier: {
+    icon: 'verre-de-lait',
+    products: ['produit-laitier', 'boisson-vegetale'],
+    extra: [
+      ['yaourt', 'verre-de-lait'],
+      ['glace', 'vanille'],
+    ],
+  },
+  nutrition: {
+    icon: 'shaker',
+    products: ['boisson-proteinee', 'boisson-energisante'],
+    extra: [
+      ['barre', 'sportifs'],
+      ['gummies', 'sparkle'],
+    ],
+  },
+  confiserie: {
+    icon: 'chocolat',
+    products: [],
+    extra: [
+      ['bonbons', 'fraise'],
+      ['chocolat', 'chocolat'],
+      ['biscuits', 'sachet'],
+      ['gum', 'menthe'],
+    ],
+  },
+  sale: {
+    icon: 'piment-doux',
+    products: [],
+    extra: [
+      ['snacks', 'sachet'],
+      ['sauces', 'drop'],
+      ['plats', 'piment-doux'],
+    ],
+  },
+};
+var UNI_IDS = ['boissons', 'laitier', 'nutrition', 'confiserie', 'sale'];
+function uniOfProduct(pid) {
+  if (!pid) return null;
+  if (pid === 'produit-laitier') return 'laitier';
+  return /boisson|eau|soda|the-|infusion/.test(pid) ? 'boissons' : null;
+}
+function universeOf(d, st) {
+  if (d && d.universe) return d.universe;
+  var sl = (st && st.slots) || {},
+    p = sl.product,
+    pid =
+      typeof p === 'string' ? p : p && (p.value || (p.values && p.values[0]));
+  if (
+    !pid &&
+    (sl.productGroup === 'boisson' ||
+      (sl.productGroup && sl.productGroup.value === 'boisson'))
+  )
+    return 'boissons';
+  return uniOfProduct(typeof pid === 'string' ? pid : null);
+}
+/* outside beverages, « poudre ou prêt à boire ? » becomes the flavour's own form: powder or liquid */
+function fmtNeutral(d) {
+  var u = d && d.universe;
+  return !!(u && UNI[u] && u !== 'boissons' && u !== 'nutrition');
+}
+function universeQ(st, q) {
+  var d = state.draft;
+  if (!d || !st || !q || d.anchor || universeOf(d, st)) return null;
+  var a = st.answers || {};
+  if (a.product) return null;
+  return {
+    slot: 'universe',
+    kind: 'cards',
+    universe: true,
+    title: t('uni.t'),
+    help: t('uni.h'),
+    options: UNI_IDS.map(function (u) {
+      return {
+        value: u,
+        label: t('uni.' + u),
+        sub: t('uni.' + u + '.s'),
+        icon: UNI[u].icon,
+      };
+    }),
+    remaining: (q.remaining || 1) + 1,
+    isLast: false,
+    allowCustom: false,
+  };
+}
+function adaptQ(st, q) {
+  if (!q) return q;
+  var d = state.draft,
+    u = universeOf(d, st);
+  if (u && !UNI[u]) u = null;
+  if (q.slot === 'pairing' && u)
+    return Object.assign({}, q, {
+      help: t('pair.helpU', { u: t('uni.in.' + u) }),
+    });
+  if (q.slot === 'pairing')
+    return Object.assign({}, q, {
+      help: t('pair.helpU', { u: '' }).replace(/\s+\./, '.'),
+    });
+  if (q.slot === 'tasteMode' && !q.confirm && d && preselItems(d).length) {
+    var pn = preselItems(d)
+      .map(function (x) {
+        return x.label;
+      })
+      .join(' + ');
+    return Object.assign({}, q, { help: t('mode.hPre', { name: pn }) });
+  }
+  if (q.slot === 'format' && fmtNeutral(d)) {
+    return Object.assign({}, q, {
+      title: t('fmt.t'),
+      help: t('fmt.h'),
+      options: (q.options || []).map(function (o) {
+        return Object.assign({}, o, {
+          label: t(o.value === 'poudre' ? 'fmt.poudre' : 'fmt.liquide'),
+          sub: t(o.value === 'poudre' ? 'fmt.poudre.s' : 'fmt.liquide.s'),
+          need: t(o.value === 'poudre' ? 'fmt.poudre.s' : 'fmt.liquide.s'),
+        });
+      }),
+    });
+  }
+  if (q.slot === 'product' && u && UNI[u]) {
+    var keep = (q.options || []).filter(function (o) {
+      return UNI[u].products.indexOf(o.value) >= 0;
+    });
+    var extra = UNI[u].extra.map(function (x) {
+      return {
+        value: 'custom:' + x[0],
+        label: t('px.' + x[0]),
+        icon: x[1],
+        custom: true,
+      };
+    });
+    return Object.assign({}, q, { options: keep.concat(extra) });
+  }
+  return q;
+}
+/* V5 — one note understood from the words: confirm it alone, or open the accord (as many notes as wanted) */
+function confirmQ(st, q) {
+  if (!st || !st.slots || (state.draft && state.draft.anchor)) return null;
+  var tt = st.slots.taste,
+    a = st.answers || {};
+  // V6.6 — an accord read in the words (« orange et fraise ») is shown too: keep it, keep one flavour, or remove a note
+  if (
+    tt &&
+    tt.notes &&
+    tt.notes.length >= 2 &&
+    !tt.custom &&
+    tt.mode === 'accord' &&
+    !a.tasteMode &&
+    !a.note &&
+    !a.pairing &&
+    (st.skipped || []).indexOf('tasteMode') < 0 &&
+    !(
+      q &&
+      (q.slot === 'tasteMode' || q.slot === 'note' || q.slot === 'pairing')
+    )
+  ) {
+    var ns = tt.notes.map(noteById).filter(Boolean);
+    if (ns.length < 2) return null;
+    var all = ns
+        .map(function (n) {
+          return n.label;
+        })
+        .join(' + '),
+      first = ns[0].label;
+    return {
+      slot: 'tasteMode',
+      kind: 'mode',
+      confirm: true,
+      multi: true,
+      title: t('conf.mt', { notes: all }),
+      help: t('conf.mh'),
+      options: [
+        {
+          value: 'accord',
+          label: t('conf.ma', { notes: all }),
+          sub: t('conf.mas'),
+        },
+        {
+          value: 'unique',
+          label: t('conf.u', { note: first }),
+          sub: t('conf.mus'),
+        },
+      ],
+      remaining: q ? (q.remaining || 1) + 1 : 1,
+      isLast: !q,
+    };
+  }
+  if (
+    !tt ||
+    !tt.notes ||
+    tt.notes.length !== 1 ||
+    tt.custom ||
+    (tt.mode && tt.mode !== 'unique')
+  )
+    return null;
+  if (
+    a.tasteMode ||
+    a.note ||
+    a.pairing ||
+    (st.skipped || []).indexOf('tasteMode') >= 0
+  )
+    return null;
+  if (
+    q &&
+    (q.slot === 'tasteMode' || q.slot === 'note' || q.slot === 'pairing')
+  )
+    return null;
+  var n = noteById(tt.notes[0]);
+  if (!n) return null;
+  var nm = n.label;
+  return {
+    slot: 'tasteMode',
+    kind: 'mode',
+    confirm: true,
+    title: t('conf.t', { note: nm }),
+    help: t('conf.h', { note: nm.toLowerCase() }),
+    options: [
+      {
+        value: 'unique',
+        label: t('conf.u', { note: nm }),
+        sub: t('conf.us'),
+      },
+      {
+        value: 'accord',
+        label: t('conf.a', { note: nm }),
+        sub: t('conf.as'),
+      },
+    ],
+    remaining: q ? (q.remaining || 1) + 1 : 1,
+    isLast: !q,
+  };
+}
+function nextQ(st) {
+  var q = E.nextQuestion(st);
+  return universeQ(st, q) || confirmQ(st, q) || adaptQ(st, q);
 }
 function skipToProject() {
   if (!clar || clar.busy) return;
@@ -2290,15 +3735,73 @@ function localSuggest(slot, query) {
   });
   return out.slice(0, 6);
 }
+/* V5: the wider client vocabulary (NotaLexicon) completes the catalogue suggestions — answered as the client's own words */
+function lexSuggest(slot, query, taken) {
+  var L = window.NotaLexicon,
+    key = slot === 'pairing' ? 'note' : slot;
+  var pool = L && L[key];
+  if (!pool) return [];
+  var qn = plain(query).trim();
+  if (!qn) return [];
+  var i = li(),
+    out = [];
+  pool.forEach(function (e) {
+    var lbl = e.l[i] || e.l[1] || e.l[0],
+      pl = plain(lbl);
+    if (taken[pl]) return;
+    var at = pl.indexOf(qn),
+      rank =
+        at === 0
+          ? 0
+          : at > 0 && /[\s\-’']/.test(pl.charAt(at - 1))
+            ? 1
+            : at > 0
+              ? 2
+              : -1;
+    if (
+      rank < 0 &&
+      e.l.some(function (x) {
+        return plain(x).indexOf(qn) === 0;
+      })
+    ) {
+      rank = 3;
+      at = -1;
+    }
+    if (rank < 0) return;
+    var fm = e.family ? familyMeta(e.family) || {} : {};
+    out.push({
+      value: null,
+      lex: true,
+      label: lbl,
+      family: e.family,
+      color: fm.color,
+      ink: fm.ink,
+      icon: e.family || null,
+      match: at >= 0 ? [at, at + qn.length] : null,
+      _r: rank,
+    });
+  });
+  out.sort(function (a, b) {
+    return a._r - b._r || a.label.localeCompare(b.label, lang());
+  });
+  return out;
+}
 function suggestFor(slot, query) {
-  var d = draft();
+  var d = draft(),
+    base = null;
   if (typeof E.suggest === 'function') {
     var r = safe(function () {
       return E.suggest(slot, query, d.q);
     }, null);
-    if (Array.isArray(r)) return r.slice(0, 6);
+    if (Array.isArray(r)) base = r;
   }
-  return localSuggest(slot, query);
+  if (!base) base = localSuggest(slot, query);
+  base = base.slice(0, 6);
+  var taken = {};
+  base.forEach(function (x) {
+    taken[plain(x.label)] = 1;
+  });
+  return base.concat(lexSuggest(slot, query, taken)).slice(0, 8);
 }
 function boldMatch(text, match, query) {
   text = String(text || '');
@@ -2479,6 +3982,42 @@ function sugCommit(index) {
     r = index != null && index < o.results.length ? o.results[index] : null;
   clar.busy = true;
   var rect = o.box.getBoundingClientRect();
+  if (o.slot === 'pairing' && clar.pairQ) {
+    // V5.7: the note joins the orbit (catalogue or bespoke); the accord is committed only from the bar
+    clar.busy = false;
+    if (r && !r.lex && noteById(r.value)) {
+      pickPairing(r.value);
+      return;
+    }
+    var fam = r && r.lex ? r.family : null,
+      lbl = cap(r && r.lex ? r.label : text);
+    var kn = (E.NOTES || []).find(function (n) {
+      return plain(n.label) === plain(lbl);
+    });
+    if (kn) {
+      pickPairing(kn.id);
+      return;
+    }
+    var fmx = fam ? familyMeta(fam) : null;
+    pairAdd({
+      id:
+        'x:' +
+        plain(lbl)
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, ''),
+      label: lbl,
+      color: (fmx && fmx.color) || '#B9A27A',
+      art: fam || 'drop',
+    });
+    return;
+  }
+  // Un mot du lexique reste le mot du client (un expert le confirme) : Qwen n'est consulté que pour une
+  // saisie qu'aucune liste ne connaît.
+  var lexPick = !!(r && r.lex);
+  if (lexPick) {
+    text = r.label;
+    r = null;
+  }
   var neu = null,
     ans = { slot: o.slot, value: r ? r.value : text };
   if (r) {
@@ -2490,7 +4029,7 @@ function sugCommit(index) {
     neu = safe(function () {
       return E.answer(d.q, o.slot, r.value);
     }, null);
-  } else if (AI && !o.aiTried) {
+  } else if (AI && !o.aiTried && !lexPick) {
     // ADR 0005 : Qwen cherche l'option qui veut dire la même chose ; sinon les règles prennent la main
     o.aiTried = true;
     AI.suggest(o.slot, text, lang()).then(function (res) {
@@ -2701,10 +4240,7 @@ function projectFormat(d) {
 }
 /* Top catalogue match for the current answers: its dosage makes the conversion exact and traceable. */
 function leadRef(d) {
-  if (!d.rec)
-    d.rec = safe(function () {
-      return E.recommend(d.q);
-    }, null);
+  if (!d.rec) d.rec = recommendFor(d);
   var picks = d.rec && d.rec.picks;
   return picks && picks.length && !d.rec.none ? picks[0].ref : null;
 }
@@ -2804,14 +4340,26 @@ function projectHTML() {
     '</p>' +
     '<div class="ui-card c-project__card">' +
     // 1 — entreprise & contact (pre-filled from the logged-in account, editable)
-    '<div class="c-psec' +
+    '<div class="c-psec c-psec--company' +
     (done.company ? ' is-done' : '') +
+    (done.company && !d.contactEdit ? '' : ' is-edit') +
     '" data-psec="company">' +
     '<div class="c-psec__h"><h3><span class="c-psec__n">1</span>' +
     tx('miss.company') +
     '</h3><span class="c-psec__tag">' +
     tx('proj.prefilled') +
-    '</span></div>' +
+    '</span>' +
+    '<button type="button" class="c-linkbtn c-linkbtn--sm c-psec__edit" data-act="proj-contact" aria-expanded="' +
+    !!(d.contactEdit || !done.company) +
+    '">' +
+    ico('pencil', 'c-ico--16') +
+    '<span>' +
+    tx(d.contactEdit || !done.company ? 'req.finish' : 'common.edit') +
+    '</span></button></div>' +
+    '<div class="c-idcard" data-idcard>' +
+    idcardHTML(p) +
+    '</div>' +
+    '<div class="c-psec__fields">' +
     '<div class="c-combo" data-combo>' +
     ico('building', 'c-combo__ico') +
     '<input class="ui-input" type="text" data-in="company" data-company value="' +
@@ -2827,6 +4375,7 @@ function projectHTML() {
     cfHTML('role', tx('cf.role'), ico('team'), c.role) +
     cfHTML('email', tx('cf.email'), uiIcon('mail', 'mail'), c.email, 'email') +
     cfHTML('phone', tx('cf.phone'), uiIcon('phone', 'phone'), c.phone, 'tel') +
+    '</div>' +
     '</div>' +
     '</div>' +
     // 2 — stade
@@ -2910,7 +4459,7 @@ function projectHTML() {
       .join('') +
     '</div>' +
     '</div>' +
-    '<div class="c-chips c-chips--sm" role="group" aria-label="' +
+    '<div class="c-chips c-chips--sm c-chips--quick" role="group" aria-label="' +
     tx('proj.quick') +
     '">' +
     QUICK.map(function (qv) {
@@ -2928,7 +4477,7 @@ function projectHTML() {
     '<span class="c-sublabel">' +
     tx('proj.unitFmt') +
     '</span>' +
-    '<div class="c-chips c-chips--sm" role="group" aria-label="' +
+    '<div class="c-chips c-chips--sm c-chips--fmt" role="group" aria-label="' +
     tx('proj.unitFmt') +
     '">' +
     formats
@@ -2958,7 +4507,7 @@ function projectHTML() {
     '</div>' +
     '</div>' +
     // 4 — horizon (optional)
-    '<div class="c-psec">' +
+    '<div class="c-psec c-psec--horizon">' +
     '<div class="c-psec__h"><h3>' +
     tx('proj.horizon') +
     '</h3><span class="c-psec__opt">' +
@@ -2993,6 +4542,36 @@ function projectHTML() {
     '</button>' +
     '</div>' +
     '</section>'
+  );
+}
+function idcardHTML(p) {
+  var c = p.contact || {},
+    co = p.company || {};
+  var bits = [c.role, c.email, c.phone]
+    .filter(Boolean)
+    .map(function (x) {
+      return '<span>' + esc(x) + '</span>';
+    })
+    .join('<i aria-hidden="true">·</i>');
+  return (
+    '<span class="c-idcard__co">' +
+    ico('building') +
+    '<span><strong>' +
+    esc(p.companyName || co.name || '') +
+    '</strong>' +
+    (co.activity || co.city
+      ? '<small>' +
+        esc([co.activity, co.city].filter(Boolean).join(' · ')) +
+        '</small>'
+      : '') +
+    '</span></span>' +
+    '<span class="c-idcard__who"><span class="c-idcard__av" aria-hidden="true">' +
+    esc(initials(c.name || '')) +
+    '</span><span><strong>' +
+    esc(c.name || '') +
+    '</strong><small>' +
+    bits +
+    '</small></span></span>'
   );
 }
 function projectMount(host) {
@@ -3239,19 +4818,26 @@ function criteria(sum) {
 }
 function criteriaChips(d) {
   var sum = summaryOf(d);
-  return criteria(sum)
-    .map(function (u) {
-      var col = colourOfValue(u.slot, u.value);
-      return (
-        '<span class="ui-chip' +
-        chipClass(chipKind(null, u)) +
-        '">' +
-        (col ? dot(col.color) : '') +
-        T(u.label) +
-        '</span>'
-      );
-    })
-    .join('');
+  var cs = criteria(sum),
+    withTaste = cs.some(function (u) {
+      return u.slot === 'taste';
+    });
+  return (
+    cs
+      .map(function (u) {
+        var col = colourOfValue(u.slot, u.value);
+        return (
+          '<span class="ui-chip' +
+          chipClass(chipKind(null, u)) +
+          '">' +
+          (col ? dot(col.color) : '') +
+          T(u.label) +
+          '</span>' +
+          (u.slot === 'taste' ? splitChipHTML(d) : '')
+        );
+      })
+      .join('') + (withTaste ? '' : splitChipHTML(d))
+  );
 }
 function familyLabel(ref) {
   return ref.familyLabel || label('family', ref.family) || ref.family;
@@ -3476,10 +5062,51 @@ function vsHTML(p, anchorRef) {
     '</div></div>'
   );
 }
+function accMembersHTML(r) {
+  var A = accKit();
+  if (!A || !r.members) return '';
+  return (
+    '<ul class="c-accm" aria-label="' +
+    esc(A.t('count', { n: r.members.length })) +
+    '">' +
+    r.members
+      .map(function (m) {
+        var sc = A.scent(m.id) || { tags: [] };
+        return (
+          '<li class="c-accm__row" style="--c:' +
+          esc(m.color) +
+          ';--w:' +
+          m.pct +
+          '%">' +
+          '<span class="c-accm__t"><strong>' +
+          esc(A.scentName(m.id)) +
+          '</strong><small>' +
+          esc([A.noteLabel(m.note), m.id].join(' · ')) +
+          '</small></span>' +
+          '<span class="c-accm__pct ui-num">' +
+          esc(A.pct(m.pct)) +
+          '</span>' +
+          '<span class="c-accm__bar" aria-hidden="true"><i></i></span>' +
+          '<span class="c-accm__tags">' +
+          sc.tags
+            .slice(0, 2)
+            .map(function (x) {
+              return '<span>' + esc(A.tagLabel(x)) + '</span>';
+            })
+            .join('') +
+          '</span>' +
+          '</li>'
+        );
+      })
+      .join('') +
+    '</ul>'
+  );
+}
 function propCardHTML(d, p, i, anchorRef) {
   var r = p.ref,
     best = i === 0,
     f = flavourOfRef(r);
+  if (r.accord) return accCardHTML(d, p, i);
   var rows = [
     [t('fiche.notes'), listText(r.notes)],
     [t('fiche.formats'), formatsText(r)],
@@ -3533,8 +5160,11 @@ function propCardHTML(d, p, i, anchorRef) {
     '<div class="c-prop__name">' +
     sw(f, 'c-sw--sm') +
     '<h3>' +
-    T(r.name) +
+    T(sig(r)) +
     '</h3></div>' +
+    '<span class="c-prop__compo">' +
+    T(compo(r)) +
+    '</span>' +
     '<span class="c-prop__ref">' +
     esc(r.id) +
     ' · ' +
@@ -3595,6 +5225,119 @@ function propCardHTML(d, p, i, anchorRef) {
     '</article>'
   );
 }
+function accCardHTML(d, p, i) {
+  var r = p.ref,
+    best = i === 0,
+    A = accKit();
+  var rows = [
+    [t('fiche.formats'), formatsText(r)],
+    [t('fiche.usages'), listText(r.usageLabels || r.usages)],
+    [
+      t('fiche.packs'),
+      (r.packsKg || [])
+        .map(function (k) {
+          return kg(k);
+        })
+        .join(', '),
+    ],
+    [t('fiche.dosage'), dosageText(r, d)],
+    [t('fiche.mention'), typo(r.labelMention || '')],
+    [t('fiche.price'), t('money.perKgNet', { price: eur(r.pricePerKg) })],
+    [t('fiche.lead'), tn('days.business', r.leadDays)],
+  ].filter(function (x) {
+    return x[1];
+  });
+  var grad = r.members.map(function (m) {
+    return m.color;
+  });
+  return (
+    '<article class="ui-card c-prop c-prop--acc' +
+    (best ? ' ui-card--selected' : '') +
+    '" data-prop="' +
+    esc(r.id) +
+    '" style="--acc:linear-gradient(90deg,' +
+    esc(grad.join(',')) +
+    ')">' +
+    '<div class="c-prop__head">' +
+    (best
+      ? '<span class="ui-pill ui-pill--lime">' +
+        ico('spark', 'c-ico--16') +
+        esc(p.tag) +
+        '</span>'
+      : '<span class="ui-pill ui-pill--soft">' + esc(p.tag) + '</span>') +
+    '<div class="c-prop__name"><span class="c-accsw" aria-hidden="true">' +
+    grad
+      .map(function (c) {
+        return '<i style="background:' + esc(c) + '"></i>';
+      })
+      .join('') +
+    '</span><h3>' +
+    esc(r.accordName) +
+    '</h3></div>' +
+    '<span class="c-prop__compo">' +
+    esc(A ? A.t('count', { n: r.members.length }) : '') +
+    ' · ' +
+    T(compo(r)) +
+    '</span>' +
+    '<span class="c-prop__ref">' +
+    esc(r.id) +
+    '</span>' +
+    '</div>' +
+    accMembersHTML(r) +
+    '<div class="c-prop__why"><span class="ui-eyebrow">' +
+    esc(A ? A.t('why') : t('prop.why')) +
+    '</span>' +
+    '<ul class="ui-checks">' +
+    (p.reasons || [])
+      .map(function (x) {
+        return '<li>' + esc(x) + '</li>';
+      })
+      .join('') +
+    '</ul></div>' +
+    forProjectHTML(d, r) +
+    '<div class="c-disc">' +
+    '<button type="button" class="c-disc__btn" data-act="fiche" aria-expanded="false" aria-controls="c-fiche-' +
+    i +
+    '">' +
+    ico('chevron', 'c-ico--16') +
+    '<span>' +
+    tx('prop.sheet') +
+    '</span></button>' +
+    '<div class="c-disc__panel" id="c-fiche-' +
+    i +
+    '"><div class="c-disc__inner"><div class="c-fiche">' +
+    '<dl class="c-kv">' +
+    rows
+      .map(function (x) {
+        return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>';
+      })
+      .join('') +
+    '</dl>' +
+    '</div></div></div>' +
+    '</div>' +
+    '<div class="c-sources">' +
+    '<div>' +
+    ico('doc', 'c-ico--16') +
+    '<span>' +
+    esc(r.source) +
+    '</span></div>' +
+    '<div class="is-ok">' +
+    ico('shield', 'c-ico--16') +
+    '<span>' +
+    tx('prop.trust') +
+    '</span></div>' +
+    '</div>' +
+    '<button type="button" class="ui-btn ui-btn--block ' +
+    (best ? 'ui-btn--primary' : 'ui-btn--ghost') +
+    '" data-act="ask-sample" data-i="' +
+    i +
+    '">' +
+    ico('flask') +
+    tx('prop.sample') +
+    '</button>' +
+    '</article>'
+  );
+}
 function anchorBarHTML(d, rec) {
   var o = anchorOrder(d);
   if (!o) return '';
@@ -3650,7 +5393,10 @@ function proposalsHTML() {
       ? t('relax.' + s)
       : String(((E.LABELS || {}).slot || {})[s] || s).toLowerCase();
   });
-  var count = tn('prop.count', picks.length || 1);
+  var count =
+    rec.accord && accKit()
+      ? accKit().t('countAcc', { n: picks.length })
+      : tn('prop.count', picks.length || 1);
   return (
     flowbar(3) +
     '<div class="c-prophead">' +
@@ -3691,7 +5437,9 @@ function proposalsHTML() {
       : '') +
     '<div class="c-showcase" data-reveal>' +
     '<div class="ui-stage c-showcase__stage" data-tubes aria-hidden="true"></div>' +
-    '<div class="c-showcase__cards"' +
+    '<div class="c-showcase__cards' +
+    (rec.accord && picks.length === 3 ? ' c-showcase__cards--3' : '') +
+    '"' +
     (picks.length < 2
       ? ' style="grid-template-columns:minmax(0,560px);justify-content:center"'
       : '') +
@@ -3719,10 +5467,24 @@ function proposalsHTML() {
 function proposalsMount(root) {
   var d = draft();
   var el = root.querySelector('[data-tubes]');
-  if (el && d.rec)
-    own(Mo.tubes(el, { refs: pickRefs(d.rec), label: t('tubes.aria') }));
-  var cards = root.querySelectorAll('.c-prop');
-  if (cards.length) own(Mo.tilt(cards, { max: 3 }));
+  if (el && d.rec) {
+    // V5.5 — a chemist fills the proposed vials (WebGL scene); the V4 tubes remain the fallback
+    var ch =
+      window.NotaChemist3D && !reduced()
+        ? safe(function () {
+            return window.NotaChemist3D.mount(el, {
+              refs: pickRefs(d.rec),
+              label: t('tubes.aria'),
+              locale: loc(),
+            });
+          }, null)
+        : null;
+    if (ch) {
+      el.classList.add('has-chemist');
+      own(ch);
+    } else own(Mo.tubes(el, { refs: pickRefs(d.rec), label: t('tubes.aria') }));
+  }
+  // V5.6: the proposal cards stay still (no tilt): they carry the CTAs
 }
 function reorderSame() {
   var d = draft(),
@@ -3747,26 +5509,30 @@ export {
   clar,
   clarifyHTML,
   clarifyMount,
+  clearTaste,
   cmp,
+  commitAnswer,
   companySearch,
   composerHTML,
   composerSubmit,
   criteria,
   criteriaChips,
+  dropNote,
   ensureProject,
   estimate,
-  familyLabel,
   flavCard,
   focusSheet,
   gridGroups,
   histPick,
   historyOf,
   horizons,
+  idcardHTML,
   markSug,
   missLabel,
   mountComposer,
   needHTML,
   needMount,
+  nextQ,
   nudge,
   onComposerInput,
   otherClose,
@@ -3778,7 +5544,10 @@ export {
   paintRight,
   paintSug,
   paintVolume,
+  pairCommit,
+  pairSet,
   pickCompany,
+  projDone,
   projectChanged,
   projectDone,
   projectFormat,
@@ -3791,9 +5560,15 @@ export {
   setComposerText,
   setUnits,
   skipToProject,
+  splitChipHTML,
   stages,
+  studioClose,
+  studioOpen,
   sugCommit,
   summaryOf,
+  tasteOf,
   unitsAt,
   unitsPhrase,
+  withSplit,
+  withSplitPayload,
 };

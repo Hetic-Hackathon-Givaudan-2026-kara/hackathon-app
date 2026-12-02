@@ -5801,6 +5801,14 @@
       id +
       '-bond)" pathLength="1"/><circle class="m-orbit__spark" r="3.2"/>';
     const centerEl = el('div', 'm-orbit__center');
+    const multi = !!opts.multi,
+      sel = [];
+    const mixEl = el('i', 'm-orbit__mix');
+    mixEl.setAttribute('aria-hidden', 'true');
+    if (multi) {
+      centerEl.appendChild(mixEl);
+      root.classList.add('is-multi');
+    }
     const orb = el('span', 'm-orbit__orb');
     const orbArt = artMarkup(
       [center.art, center.id, center.value, center.icon],
@@ -5922,6 +5930,47 @@
         lastZ: -1,
       };
     });
+    if (multi) {
+      // V5: one bond per chosen note, each with its own gradient and a looping spark
+      let defs = '',
+        paths = '';
+      items.forEach((it, i) => {
+        const g = id + '-mb' + i;
+        defs +=
+          '<linearGradient id="' +
+          g +
+          '" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="' +
+          css(mixRgb(cc, WHITE, 0.3)) +
+          '"/><stop offset="1" stop-color="' +
+          css(mixRgb(it.col, WHITE, 0.2)) +
+          '"/></linearGradient>';
+        paths +=
+          '<g class="m-orbit__mb" data-mb="' +
+          i +
+          '"><path class="m-orbit__bond m-orbit__bond--glow" stroke="url(#' +
+          g +
+          ')" filter="url(#' +
+          id +
+          '-blur)" pathLength="1"/><path class="m-orbit__bond" stroke="url(#' +
+          g +
+          ')" pathLength="1"/><circle class="m-orbit__spark" r="3.2"/><circle class="m-orbit__spark m-orbit__spark--b" r="2.2"/><circle class="m-orbit__mbend" r="3.6"/></g>';
+      });
+      frontSvg.querySelector('defs').insertAdjacentHTML('beforeend', defs);
+      backSvg.insertAdjacentHTML('beforeend', paths);
+      items.forEach((it, i) => {
+        const g = backSvg.querySelector('[data-mb="' + i + '"]');
+        it.mb = {
+          g: g,
+          glow: g.children[0],
+          core: g.children[1],
+          s1: g.children[2],
+          s2: g.children[3],
+          end: g.children[4],
+          grad: frontSvg.querySelector('#' + id + '-mb' + i),
+          t0: 0,
+        };
+      });
+    }
     [sky, backSvg, centerEl, frontSvg, list].forEach((x) =>
       root.appendChild(x),
     );
@@ -6096,6 +6145,8 @@
         it.d = p.d;
         it.px = p.px;
         it.py = p.py;
+        it.k = p.k;
+        it.ry = p.ry;
         // projected position (shared 1200 px perspective, computed here so every card stays in the root stacking
         // context: back cards pass behind the orb, front cards in front) + a real CSS 3D turn of the card itself
         const tr =
@@ -6114,7 +6165,7 @@
         // brightness floor (.84) keeps ink text ≥ 4.5:1 on the darkest stop a label can sit on
         const blur = p.d < 0 ? Math.round(-p.d * 12) / 10 : 0,
           br = 0.84 + 0.16 * smooth(-1, 0.6, p.d);
-        const dimPick = picked >= 0 && picked !== i ? 0.96 : 1;
+        const dimPick = !multi && picked >= 0 && picked !== i ? 0.96 : 1;
         const fl =
           (blur ? 'blur(' + blur + 'px) ' : '') +
           'brightness(' +
@@ -6136,6 +6187,118 @@
         }
       }
       if (bond) drawBond();
+      if (multi) drawBonds();
+    }
+    function drawBonds() {
+      const cx0 = W / 2,
+        cy0 = H / 2,
+        tn = now(),
+        rOrb = ((orb.offsetWidth || 160) / 2) * 0.97;
+      for (let i = 0; i < n; i++) {
+        const it = items[i],
+          m = it.mb;
+        if (!m || !m.t0) continue;
+        const kx =
+          (it.k || 1) *
+          Math.max(0.35, Math.abs(Math.cos(((it.ry || 0) * Math.PI) / 180)));
+        const hw = ((it.w || 220) * kx) / 2 + 1,
+          hh = ((it.h || 120) * (it.k || 1)) / 2 + 1;
+        const ccx = cx0 + it.px,
+          ccy = cy0 + it.py,
+          dx = cx0 - ccx,
+          dy = cy0 - ccy,
+          dl = Math.hypot(dx, dy) || 1;
+        const sEdge = Math.min(
+          dx ? hw / Math.abs(dx) : 1e9,
+          dy ? hh / Math.abs(dy) : 1e9,
+        );
+        const ex = ccx + dx * Math.min(sEdge, 0.95),
+          ey = ccy + dy * Math.min(sEdge, 0.95); // lands on the card edge
+        const ox = cx0 - (dx / dl) * rOrb,
+          oy = cy0 - (dy / dl) * rOrb; // leaves from the orb rim
+        const mx = (ox + ex) / 2,
+          my = (oy + ey) / 2,
+          nx = -(ey - oy),
+          ny = ex - ox,
+          L = Math.hypot(nx, ny) || 1;
+        const bend = Math.min(30, L * 0.12),
+          cx = mx + (nx / L) * bend,
+          cy = my + (ny / L) * bend;
+        m.end.setAttribute('cx', ex.toFixed(1));
+        m.end.setAttribute('cy', ey.toFixed(1));
+        const dd =
+          'M' +
+          ox.toFixed(1) +
+          ' ' +
+          oy.toFixed(1) +
+          'Q' +
+          cx.toFixed(1) +
+          ' ' +
+          cy.toFixed(1) +
+          ' ' +
+          ex.toFixed(1) +
+          ' ' +
+          ey.toFixed(1);
+        m.glow.setAttribute('d', dd);
+        m.core.setAttribute('d', dd);
+        m.grad.setAttribute('x1', ox);
+        m.grad.setAttribute('y1', oy);
+        m.grad.setAttribute('x2', ex);
+        m.grad.setAttribute('y2', ey);
+        const u = clamp((tn - m.t0) / 560, 0, 1),
+          e = ease.inOutCubic(u),
+          off = (1 - e).toFixed(4);
+        m.glow.style.strokeDashoffset = off;
+        m.core.style.strokeDashoffset = off;
+        [
+          [m.s1, 0],
+          [m.s2, 0.5],
+        ].forEach(([sp, ph]) => {
+          // molecules travelling both ways along the bond
+          const v = u < 1 ? e : ((tn - m.t0 - 560) / 1700 + ph) % 1,
+            w = ph ? 1 - v : v,
+            k1 = 1 - w;
+          sp.setAttribute(
+            'cx',
+            (k1 * k1 * ox + 2 * k1 * w * cx + w * w * ex).toFixed(1),
+          );
+          sp.setAttribute(
+            'cy',
+            (k1 * k1 * oy + 2 * k1 * w * cy + w * w * ey).toFixed(1),
+          );
+          sp.style.opacity = String(
+            u < 1 && ph ? 0 : Math.sin(Math.PI * clamp(v, 0, 1)) * 0.95,
+          );
+        });
+      }
+    }
+    function paintMix() {
+      const cols = sel
+        .map((v) => items.find((it) => String(it.s.value) === String(v)))
+        .filter(Boolean)
+        .map((it) => css(it.col));
+      root.classList.toggle('has-mix', cols.length > 0);
+      root.style.setProperty('--m-mixn', String(cols.length));
+      if (!cols.length) {
+        mixEl.style.background = '';
+        return;
+      }
+      const all = [css(cc)].concat(cols),
+        step = 360 / all.length;
+      mixEl.style.background =
+        'conic-gradient(from 0deg, ' +
+        all
+          .map(
+            (c, k) =>
+              c +
+              ' ' +
+              (k * step).toFixed(1) +
+              'deg ' +
+              ((k + 1) * step).toFixed(1) +
+              'deg',
+          )
+          .join(', ') +
+        ')';
     }
     function drawBond() {
       const it = items[bond.i];
@@ -6203,9 +6366,9 @@
           if (Math.abs(target - base) < 0.0006 && Math.abs(vel) < 0.002) {
             base = target;
             vel = 0;
-            if (picked < 0 && !focusIn) target = null;
+            if ((multi || picked < 0) && !focusIn) target = null;
           }
-        } else if (!hover && !focusIn && picked < 0) {
+        } else if (!hover && !focusIn && (multi || picked < 0)) {
           vel += (OMEGA - vel) * Math.min(1, s * 1.6);
           base += vel * s;
         } else {
@@ -6217,7 +6380,40 @@
       { el: root, onKill: () => destroy(), paused: true },
     );
 
+    function toggle(value, fromUser, force) {
+      const i = items.findIndex((it) => String(it.s.value) === String(value));
+      if (i < 0 || !alive) return;
+      const at = sel.indexOf(items[i].s.value),
+        on = force != null ? !!force : at < 0;
+      if (on && at < 0) sel.push(items[i].s.value);
+      else if (!on && at >= 0) sel.splice(at, 1);
+      const it = items[i];
+      it.b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      it.b.classList.toggle('is-picked', on);
+      if (it.mb) {
+        it.mb.t0 = on ? now() : 0;
+        it.mb.g.classList.toggle('is-on', on);
+      }
+      root.classList.toggle('has-pick', sel.length > 0);
+      root.classList.toggle('has-bond', sel.length > 0);
+      handle.values = sel.slice();
+      handle.value = sel[0] == null ? null : sel[0];
+      paintMix();
+      if (mode === 'orbit' && !isReduced()) sub.resume();
+      else frame(true);
+      if (fromUser && typeof opts.onChange === 'function') {
+        try {
+          opts.onChange(sel.slice(), items[i].s.value, on);
+        } catch {
+          /* app callback */
+        }
+      }
+    }
     function pick(value, fromUser) {
+      if (multi) {
+        toggle(value, fromUser);
+        return;
+      }
       const i = items.findIndex((it) => String(it.s.value) === String(value));
       if (i < 0 || !alive) return;
       picked = i;
@@ -6335,6 +6531,8 @@
     const handle = {
       destroy: destroy,
       pick: (v) => pick(v, false),
+      set: (v, on) => toggle(v, false, on),
+      values: [],
       value: null,
       mode: '',
       _phase(a) {
@@ -6351,7 +6549,9 @@
         it.sh = sheen(it.b, { sweep: false, art: '.m-orbit__art', depth: 3 });
     });
     layout();
-    if (opts.value != null) pick(opts.value, false);
+    if (multi && Array.isArray(opts.values))
+      opts.values.forEach((v) => toggle(v, false, true));
+    else if (opts.value != null) pick(opts.value, false);
     if (mode === 'orbit' && opts.value == null) {
       // a short, quiet entrance: the orbit spins up from a slower phase
       base = Math.PI / 2 - 0.9;
@@ -6485,8 +6685,20 @@
       },
       { el: target, onKill: () => destroy(), paused: true },
     );
+    // V5.5: a pressed card holds still, so mousedown and mouseup always land on the same control (a moving
+    // card could otherwise turn a click on its button into a click on the card)
+    let held = false;
+    const onDown = () => {
+      held = true;
+      sub.pause();
+    };
+    const onUp = () => {
+      if (!held) return;
+      held = false;
+      sub.resume();
+    };
     const onMove = (e) => {
-      if (!allowed(e)) return;
+      if (!allowed(e) || held) return;
       const r = target.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const px = clamp((e.clientX - r.left) / r.width, 0, 1),
@@ -6513,6 +6725,9 @@
     target.addEventListener('pointermove', onMove, { passive: true });
     target.addEventListener('pointerleave', onLeave, { passive: true });
     target.addEventListener('pointercancel', onLeave, { passive: true });
+    target.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onUp, { passive: true });
     const offReduced = onReduced((rd) => {
       if (rd && alive) {
         active = false;
@@ -6530,6 +6745,9 @@
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerleave', onLeave);
       target.removeEventListener('pointercancel', onLeave);
+      target.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       target.style.transform = baseT;
       target.classList.remove('m-tilt', 'is-tilting');
       if (glare && glare.parentNode) glare.parentNode.removeChild(glare);

@@ -63,32 +63,114 @@
                 </svg>
                 <span data-i18n="nav.home">Accueil</span>
               </button>
-              <button
-                type="button"
-                class="c-nav__item"
-                data-act="nav"
-                data-view="need"
-                data-nav="new"
-              >
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="M10 4v12M4 10h12" />
-                </svg>
-                <span data-i18n="nav.new">Nouvelle demande</span>
-              </button>
-              <button
-                type="button"
-                class="c-nav__item"
-                data-act="nav"
-                data-view="list"
-                data-nav="list"
-              >
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path
-                    d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9M3.6 5.5h.8M3.6 10h.8M3.6 14.5h.8"
-                  />
-                </svg>
-                <span data-i18n="nav.list">Mes demandes</span>
-              </button>
+              <div class="c-nav__grp" data-navgrp="list">
+                <button
+                  type="button"
+                  class="c-nav__item c-nav__item--grp"
+                  data-act="nav-grp"
+                  data-grp="list"
+                  data-view="list"
+                  data-nav="list"
+                  aria-expanded="true"
+                  aria-controls="c-navsub-list"
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path
+                      d="M4 6.2 10 3l6 3.2v7.6L10 17l-6-3.2zM4 6.2 10 9.4l6-3.2M10 9.4V17"
+                    />
+                  </svg>
+                  <span data-i18n="nav.list">Mes commandes</span>
+                  <span
+                    class="c-nav__count"
+                    data-navcount="active"
+                    hidden
+                  ></span>
+                  <svg
+                    class="c-nav__chev"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M7.5 5.5 12 10l-4.5 4.5" />
+                  </svg>
+                </button>
+                <div class="c-nav__sub" id="c-navsub-list">
+                  <div class="c-nav__subin">
+                    <button
+                      type="button"
+                      class="c-nav__subitem"
+                      data-act="nav-sub"
+                      data-navsub
+                      data-view="list"
+                      data-tab="active"
+                    >
+                      <span data-i18n="nav.active">En cours</span
+                      ><span
+                        class="c-nav__count c-nav__count--sub"
+                        data-navcount="active"
+                        hidden
+                      ></span>
+                    </button>
+                    <button
+                      type="button"
+                      class="c-nav__subitem"
+                      data-act="nav-sub"
+                      data-navsub
+                      data-view="list"
+                      data-tab="done"
+                    >
+                      <span data-i18n="nav.done">Terminées</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="c-nav__grp" data-navgrp="trends">
+                <button
+                  type="button"
+                  class="c-nav__item c-nav__item--grp"
+                  data-act="nav-grp"
+                  data-grp="trends"
+                  data-view="trends"
+                  data-nav="trends"
+                  aria-expanded="true"
+                  aria-controls="c-navsub-trends"
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M3 14.5 7.6 9.8l3.1 3.1L17 6.5M12.6 6.5H17v4.4" />
+                  </svg>
+                  <span data-i18n="nav.trends">Tendances</span>
+                  <svg
+                    class="c-nav__chev"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M7.5 5.5 12 10l-4.5 4.5" />
+                  </svg>
+                </button>
+                <div class="c-nav__sub" id="c-navsub-trends">
+                  <div class="c-nav__subin">
+                    <button
+                      type="button"
+                      class="c-nav__subitem"
+                      data-act="nav-sub"
+                      data-navsub
+                      data-view="trends"
+                      data-tab="country"
+                    >
+                      <span data-navcountry>France</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="c-nav__subitem"
+                      data-act="nav-sub"
+                      data-navsub
+                      data-view="trends"
+                      data-tab="world"
+                    >
+                      <span data-i18n="nav.world">Monde</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </nav>
 
             <div class="c-side__foot">
@@ -140,11 +222,26 @@
                 </svg>
               </button>
               <div class="c-user">
-                <span class="c-user__avatar" aria-hidden="true">J</span>
-                <span class="c-user__txt">
-                  <strong data-user-name>Julien Martin</strong>
-                  <span data-user-company>PME Boissons</span>
-                </span>
+                <button
+                  type="button"
+                  class="c-user__btn"
+                  data-act="account"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                >
+                  <span class="c-user__avatar" aria-hidden="true">J</span>
+                  <span class="c-user__txt">
+                    <strong data-user-name>Julien Martin</strong>
+                    <span data-user-company>PME Boissons</span>
+                  </span>
+                  <svg
+                    class="c-user__chev"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M6.5 8 10 4.5 13.5 8M6.5 12l3.5 3.5 3.5-3.5" />
+                  </svg>
+                </button>
               </div>
             </div>
           </div>
@@ -153,8 +250,7 @@
         <div class="c-main">
           <div class="c-topbar">
             <span class="ui-proto-tag" data-i18n="proto"
-              >Prototype étudiant · Givaudan AI Challenge 2026 · données
-              fictives</span
+              >Givaudan AI Challenge 2026 · données de démonstration</span
             >
           </div>
           <main

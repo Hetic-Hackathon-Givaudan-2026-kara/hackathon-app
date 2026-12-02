@@ -112,7 +112,13 @@ async function boot(): Promise<void> {
   await import('./nota/icons.js');
   await import('./nota/art.js');
   await import('./nota/motion.js');
+  // v2 : vocabulaire « Autre… », scènes 3D (senteurs, chimiste, paysage des commandes), studio d'accord
+  await import('./nota/lexicon.js');
+  await import('./nota/scent3d.js');
+  await import('./nota/chemist3d.js');
+  await import('./nota/skyline3d.js');
   await import('./nota/sales.js');
+  await import('./nota/studio.js');
   await import('./app.js');
   booted = true;
 }
@@ -160,4 +166,6 @@ function start(startedAt = Date.now()): void {
     });
 }
 
+// v2 : animation du logo à l'ouverture (décorative, ne bloque rien), pendant que le catalogue se charge
+void import('./nota/intro.js');
 start();

@@ -1,4 +1,5 @@
 /* Nota — Mes demandes, suivi d'un échantillon, suivi d'une commande. */
+
 import {
   $screen,
   E,
@@ -6,6 +7,7 @@ import {
   NB,
   STR,
   T,
+  asDate,
   cap,
   colourOfValue,
   createdAt,
@@ -15,7 +17,6 @@ import {
   esc,
   eur,
   eurHT,
-  flavourOfRef,
   followHTML,
   ico,
   isExpert,
@@ -41,7 +42,6 @@ import {
   statusPill,
   stepDetail,
   stepLabel,
-  sw,
   t,
   th,
   tl,
@@ -50,17 +50,18 @@ import {
   tx,
   typo,
 } from '../ui.js';
-import { criteria, unitsPhrase } from './flow.js';
-import { horizonLabel, stageLabel } from './forms.js';
+import { listTabNow, paintNav } from '../app.js';
+import { againHTML, tintVars, trackHTML } from '../views/home.js';
+import { criteria, unitsPhrase } from '../views/flow.js';
+import { horizonLabel, stageLabel } from '../views/forms.js';
 
 /* ───────────────────────── Mes demandes ───────────────────────── */
 function rowHTML(kind, x, withProgress) {
   var ref = itemRef(x);
-  var lead = ref
-    ? sw(flavourOfRef(ref), 'c-sw--sm')
-    : '<span class="c-tile c-tile--dark">' +
-      ico(kind === 'expert' ? 'person' : 'flask') +
-      '</span>';
+  var lead =
+    '<span class="c-tint" style="' +
+    tintVars(ref) +
+    '" aria-hidden="true"></span>';
   var meta =
     kind === 'order'
       ? t('item.order', { no: no(itemNo(x)) }) +
@@ -125,59 +126,95 @@ function progressHTML(x) {
     '</span>'
   );
 }
+function activeItems() {
+  var items = [];
+  orders().forEach(function (o) {
+    if (!isFinal(o)) items.push({ kind: 'order', x: o });
+  });
+  requests().forEach(function (r) {
+    if (!isFinal(r))
+      items.push({ kind: isExpert(r) ? 'expert' : 'sample', x: r });
+  });
+  items.sort(function (a, b) {
+    return (asDate(createdAt(b.x)) || 0) - (asDate(createdAt(a.x)) || 0);
+  });
+  return items;
+}
+function doneItems() {
+  var items = [];
+  orders().forEach(function (o) {
+    if (isFinal(o)) items.push({ kind: 'order', x: o });
+  });
+  requests().forEach(function (r) {
+    if (isFinal(r))
+      items.push({ kind: isExpert(r) ? 'expert' : 'sample', x: r });
+  });
+  items.sort(function (a, b) {
+    return (asDate(createdAt(b.x)) || 0) - (asDate(createdAt(a.x)) || 0);
+  });
+  return items;
+}
 function listRowsHTML() {
-  var tab = state.listTab;
-  var rs = requests(),
-    os = orders();
-  var rows =
-    tab === 'orders'
-      ? os.map(function (o) {
-          return rowHTML('order', o, false);
-        })
-      : rs.map(function (r) {
-          return rowHTML(isExpert(r) ? 'expert' : 'sample', r, false);
-        });
-  if (!rows.length) {
+  if (listTabNow() === 'done') {
+    var rows = doneItems().map(function (it) {
+      return rowHTML(it.kind, it.x, false);
+    });
     return (
-      '<div class="ui-card ui-card--dashed c-empty">' +
-      tx(tab === 'orders' ? 'list.emptyOrders' : 'list.emptyReq') +
-      '</div>'
+      '<section class="c-lsec" aria-labelledby="h-again"><h2 class="c-lsec__h" id="h-again">' +
+      tx('again.title') +
+      '</h2><p class="c-lsec__p">' +
+      tx('again.aside') +
+      '</p>' +
+      '<div data-again>' +
+      againHTML() +
+      '</div></section>' +
+      '<section class="c-lsec" aria-labelledby="h-hist"><h2 class="c-lsec__h" id="h-hist">' +
+      tx('list.history') +
+      '</h2>' +
+      (rows.length
+        ? '<div class="c-stack">' + rows.join('') + '</div>'
+        : '<div class="ui-card ui-card--dashed c-empty">' +
+          tx('list.emptyDone') +
+          '</div>') +
+      '</section>'
     );
   }
-  return '<div class="c-stack">' + rows.join('') + '</div>';
+  return '<div data-inprogress>' + trackHTML(activeItems()) + '</div>';
 }
 function listHTML() {
-  var rs = requests(),
-    os = orders(),
-    tab = state.listTab;
+  var tab = listTabNow(),
+    na = activeItems().length,
+    nd = doneItems().length;
   return (
     '<div class="c-headrow" data-reveal>' +
     '<header class="c-head"><p class="ui-eyebrow">' +
-    tx('list.eyebrow') +
+    tx('track.eyebrow') +
     '</p><h1>' +
     tx('nav.list') +
-    '</h1></header>' +
+    '</h1><p class="ui-lead">' +
+    tx('list.lead') +
+    '</p></header>' +
     '<button type="button" class="ui-btn ui-btn--primary" data-act="nav" data-view="need" data-fresh="1">' +
     ico('plus') +
     tx('nav.new') +
     '</button>' +
     '</div>' +
     '<div class="c-tabs" role="tablist" aria-label="' +
-    tx('list.tabs') +
+    tx('list.state') +
     '" data-reveal>' +
-    '<button type="button" class="c-tab" role="tab" id="c-tab-samples" aria-controls="c-tabpanel" aria-selected="' +
-    (tab === 'samples') +
-    '" data-act="tab" data-tab="samples">' +
-    tx('list.samples') +
-    '<span class="c-count" data-count-samples>' +
-    rs.length +
+    '<button type="button" class="c-tab" role="tab" id="c-tab-active" aria-controls="c-tabpanel" aria-selected="' +
+    (tab === 'active') +
+    '" data-act="tab" data-tab="active">' +
+    tx('nav.active') +
+    '<span class="c-count" data-count-active>' +
+    na +
     '</span></button>' +
-    '<button type="button" class="c-tab" role="tab" id="c-tab-orders" aria-controls="c-tabpanel" aria-selected="' +
-    (tab === 'orders') +
-    '" data-act="tab" data-tab="orders">' +
-    tx('list.orders') +
-    '<span class="c-count" data-count-orders>' +
-    os.length +
+    '<button type="button" class="c-tab" role="tab" id="c-tab-done" aria-controls="c-tabpanel" aria-selected="' +
+    (tab === 'done') +
+    '" data-act="tab" data-tab="done">' +
+    tx('nav.done') +
+    '<span class="c-count" data-count-done>' +
+    nd +
     '</span></button>' +
     '</div>' +
     '<div id="c-tabpanel" role="tabpanel" aria-labelledby="c-tab-' +
@@ -191,10 +228,11 @@ function listRefresh() {
   var rows = $screen.querySelector('[data-rows]');
   if (!rows) return;
   rows.innerHTML = listRowsHTML();
-  var a = $screen.querySelector('[data-count-samples]'),
-    b = $screen.querySelector('[data-count-orders]');
-  if (a) a.textContent = requests().length;
-  if (b) b.textContent = orders().length;
+  var a = $screen.querySelector('[data-count-active]'),
+    b = $screen.querySelector('[data-count-done]');
+  if (a) a.textContent = activeItems().length;
+  if (b) b.textContent = doneItems().length;
+  paintNav('list');
 }
 
 /* ───────────────────────── Détail (échantillon, expert, commande) ───────────────────────── */

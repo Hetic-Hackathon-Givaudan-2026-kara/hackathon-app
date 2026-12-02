@@ -4,6 +4,7 @@
    click/input/keydown delegation on `data-act` / `data-in`, and small in-place painters for the live parts
    (composer understanding, history sheet, analysis card, volume read-out, routing banner) so they animate instead of
    re-rendering. Every V3 engine / motion function is feature-detected: the journey never breaks on a missing piece. */
+
 import {
   $client,
   $main,
@@ -11,6 +12,7 @@ import {
   $screen,
   CHECK_SVG,
   E,
+  GUEST_KEY,
   I18N,
   LANGS,
   Mo,
@@ -29,6 +31,8 @@ import {
   i18nFn,
   ico,
   isExpert,
+  isFinal,
+  isGuest,
   itemRef,
   kbdHTML,
   lang,
@@ -38,6 +42,7 @@ import {
   num,
   onLocale,
   orderById,
+  orders,
   plain,
   reduced,
   regionCountry,
@@ -68,7 +73,10 @@ import {
   homeMount,
   homeRefresh,
   homeRegionSwap,
+  scrollToSub,
   trendsData,
+  trendsMount,
+  trendsPageHTML,
 } from './views/home.js';
 import {
   EXAMPLES,
@@ -80,18 +88,23 @@ import {
   clar,
   clarifyHTML,
   clarifyMount,
+  clearTaste,
   cmp,
+  commitAnswer,
   companySearch,
   composerSubmit,
+  dropNote,
   ensureProject,
   flavCard,
   focusSheet,
   gridGroups,
   histPick,
   historyOf,
+  idcardHTML,
   markSug,
   needHTML,
   needMount,
+  nextQ,
   onComposerInput,
   otherClose,
   otherOpen,
@@ -102,7 +115,10 @@ import {
   paintRight,
   paintSug,
   paintVolume,
+  pairCommit,
+  pairSet,
   pickCompany,
+  projDone,
   projectChanged,
   projectDone,
   proposalsHTML,
@@ -112,6 +128,8 @@ import {
   setComposerText,
   setUnits,
   skipToProject,
+  studioClose,
+  studioOpen,
   sugCommit,
   unitsAt,
 } from './views/flow.js';
@@ -144,6 +162,15 @@ import {
   sampleMount,
 } from './views/tracking.js';
 
+var guestSince = (function () {
+  try {
+    var v = +localStorage.getItem(GUEST_KEY);
+    return v > 0 ? v : 0;
+  } catch {
+    return 0;
+  }
+})();
+
 /* ───────────────────────── Router: one plain hash per client step + #givaudan (QA M1) ─────────────────────────
    Every screen change pushes #accueil, #besoin, #precisions… so browser Back / Forward move between steps; the journey
    (draft, screen, store actions) is snapshotted in sessionStorage and restored on reload. */
@@ -157,7 +184,8 @@ var HASH = {
   sent: 'demande-envoyee',
   expert: 'expert',
   expertSent: 'expert-envoye',
-  list: 'demandes',
+  list: 'commandes',
+  trends: 'tendances',
   sample: 'suivi',
   order: 'commande',
   orderDone: 'commande-envoyee',
@@ -176,6 +204,7 @@ function parseHash(h) {
   h = String(h || '').replace(/^#/, '');
   if (!h || h === 'client') return null;
   if (h === 'givaudan') return { sales: true };
+  if (h === 'demandes') return { view: 'list' }; // V6.4: « Mes demandes » became « Mes commandes »
   var views = Object.keys(HASH);
   for (var i = 0; i < views.length; i++)
     if (h === HASH[views[i]]) return { view: views[i] };
@@ -318,8 +347,12 @@ function paint(opts) {
   var v = VIEWS[state.view] || VIEWS.home;
   var landing = state.view === 'home';
   closeRegion(true);
+  var immersive = state.view === 'need';
   $screen.classList.toggle('is-landing', landing);
-  if ($main) $main.classList.toggle('is-landing', landing);
+  $screen.classList.toggle('is-immersive', immersive);
+  if ($main) $main.classList.toggle('is-landing', landing || immersive);
+  var shell = document.getElementById('view-client');
+  if (shell) shell.setAttribute('data-view', state.view);
   try {
     $screen.innerHTML = v.html();
   } catch (err) {
@@ -327,7 +360,7 @@ function paint(opts) {
     if (window.console && console.warn)
       console.warn('[nota] screen', state.view, err);
     v = { nav: 'home' };
-    $screen.classList.remove('is-landing');
+    $screen.classList.remove('is-landing', 'is-immersive');
     if ($main) $main.classList.remove('is-landing');
     $screen.innerHTML =
       '<div class="ui-card ui-card--dashed c-empty"><p>' +
@@ -343,6 +376,7 @@ function paint(opts) {
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  paintNav(v.nav);
   if (!opts.keepScroll) window.scrollTo(0, 0);
   syncStepper(v.step || 0);
   if (v.mount)
@@ -350,6 +384,78 @@ function paint(opts) {
       v.mount($screen);
     });
   if (!opts.quiet) Mo.reveal($screen);
+}
+/* the sidebar: counts and the country of the trends, kept in step with the data and the region */
+function paintNav(nav) {
+  var side = document.querySelector('.c-side');
+  if (!side) return;
+  var act = 0;
+  safe(function () {
+    orders().forEach(function (o) {
+      if (!isFinal(o)) act++;
+    });
+    requests().forEach(function (r) {
+      if (!isFinal(r)) act++;
+    });
+  });
+  side.querySelectorAll('[data-navcount="active"]').forEach(function (a) {
+    a.textContent = act ? String(act) : '';
+    a.hidden = !act;
+  });
+  var cn = side.querySelector('[data-navcountry]');
+  if (cn) cn.textContent = countryName(regionCountry(regionObj()));
+  var tab = listTabNow();
+  side.querySelectorAll('[data-navsub]').forEach(function (b) {
+    var v = b.getAttribute('data-view'),
+      k = b.getAttribute('data-tab');
+    var on =
+      nav === (v === 'list' ? 'list' : 'trends') &&
+      (v === 'list' ? k === tab : false);
+    b.classList.toggle('is-on', on);
+  });
+  side.querySelectorAll('[data-navgrp]').forEach(function (g) {
+    var id = g.getAttribute('data-navgrp'),
+      open = navOpen(id);
+    g.classList.toggle('is-open', open);
+    var b = g.querySelector('[data-act="nav-grp"]');
+    if (b) b.setAttribute('aria-expanded', String(open));
+    var sub = g.querySelector('.c-nav__sub');
+    if (sub) {
+      if (open) sub.removeAttribute('inert');
+      else sub.setAttribute('inert', '');
+    }
+  });
+}
+/* V6.5 — « Mes commandes » and « Tendances » open and close their sub-entries; the choice is remembered */
+var NAV_KEY = 'nota.nav.v1',
+  NAV_OPEN = null;
+function navOpen(id) {
+  if (!NAV_OPEN) {
+    NAV_OPEN = { list: true, trends: true };
+    try {
+      var o = JSON.parse(localStorage.getItem(NAV_KEY) || 'null');
+      if (o) {
+        NAV_OPEN.list = o.list !== false;
+        NAV_OPEN.trends = o.trends !== false;
+      }
+    } catch {
+      /* storage off */
+    }
+  }
+  return NAV_OPEN[id] !== false;
+}
+function setNavOpen(id, on) {
+  navOpen(id);
+  NAV_OPEN[id] = !!on;
+  try {
+    localStorage.setItem(NAV_KEY, JSON.stringify(NAV_OPEN));
+  } catch {
+    /* storage off */
+  }
+  paintNav((VIEWS[state.view] || {}).nav);
+}
+function listTabNow() {
+  return state.listTab === 'done' ? 'done' : 'active';
 }
 
 /* ───────────────────────── View registry ───────────────────────── */
@@ -360,20 +466,21 @@ var VIEWS = {
     mount: homeMount,
     refresh: homeRefresh,
   },
-  need: { nav: 'new', step: 1, html: needHTML, mount: needMount },
-  clarify: { nav: 'new', step: 2, html: clarifyHTML, mount: clarifyMount },
-  analyse: { nav: 'new', html: analyseHTML, mount: analyseMount },
+  need: { nav: 'home', step: 1, html: needHTML, mount: needMount },
+  clarify: { nav: 'home', step: 2, html: clarifyHTML, mount: clarifyMount },
+  analyse: { nav: 'home', html: analyseHTML, mount: analyseMount },
   proposals: {
-    nav: 'new',
+    nav: 'home',
     step: 3,
     html: proposalsHTML,
     mount: proposalsMount,
   },
-  request: { nav: 'new', step: 4, html: requestHTML },
-  sent: { nav: 'new', step: 5, html: doneHTML, mount: doneMount },
-  expert: { nav: 'new', html: expertHTML },
-  expertSent: { nav: 'new', html: doneHTML, mount: doneMount },
+  request: { nav: 'home', step: 4, html: requestHTML },
+  sent: { nav: 'home', step: 5, html: doneHTML, mount: doneMount },
+  expert: { nav: 'home', html: expertHTML },
+  expertSent: { nav: 'home', html: doneHTML, mount: doneMount },
   list: { nav: 'list', html: listHTML, refresh: listRefresh },
+  trends: { nav: 'trends', html: trendsPageHTML, mount: trendsMount },
   sample: {
     nav: 'list',
     html: sampleHTML,
@@ -782,6 +889,7 @@ function relocalise(fade) {
   }, 150);
 }
 function onLocaleChange() {
+  safe(paintUser);
   var nl = lang(),
     nr = regionId();
   if (nl === curLang && nr === curRegion) return;
@@ -799,7 +907,8 @@ function onLocaleChange() {
     return;
   }
   if (langChanged) return relocalise(true);
-  if (state.view === 'home') {
+  paintNav((VIEWS[state.view] || {}).nav);
+  if (state.view === 'trends') {
     homeRegionSwap();
     if (spellChanged)
       later(function () {
@@ -896,6 +1005,7 @@ var ACT = {
     var d = draft();
     if (state.view === 'need') return go('home');
     if (state.view === 'clarify') {
+      if (clar && clar.studio && clar.studio.h) return studioClose();
       if (
         clar &&
         clar.other &&
@@ -911,6 +1021,7 @@ var ACT = {
         d.phase = 'questions';
         d.rec = null;
         d.preselect = (d.answers || []).pop() || null;
+        if (d.preselect && d.preselect.slot === 'universe') d.universe = null;
         saveSession();
         paintAnalysis(false, null);
         paintRight(true);
@@ -932,7 +1043,7 @@ var ACT = {
     if (!at || n >= at || at > 4) return;
     if (n === 1) go('need');
     else if (n === 2) {
-      d.phase = E.nextQuestion(d.q) ? 'questions' : 'project';
+      d.phase = nextQ(d.q) ? 'questions' : 'project';
       go('clarify');
     } else if (n === 3) go('proposals');
   },
@@ -1026,7 +1137,7 @@ var ACT = {
   'grid-filter': function (el) {
     if (!clar) return;
     clar.filter = el.getAttribute('data-filter');
-    var q = draft().phase === 'questions' ? E.nextQuestion(draft().q) : null;
+    var q = draft().phase === 'questions' ? nextQ(draft().q) : null;
     if (!q) return;
     var g = gridGroups(q).find(function (x) {
       return x.id === clar.filter;
@@ -1058,6 +1169,71 @@ var ACT = {
   },
   answer: function (el) {
     answerQuestion(el, el.getAttribute('data-value'));
+  },
+  'pair-toggle': function (el) {
+    pairSet(el.getAttribute('data-value'));
+  },
+  'pair-rm': function (el) {
+    pairSet(el.getAttribute('data-value'), false);
+  },
+  'pair-commit': function () {
+    pairCommit();
+  },
+  'taste-rm': function (el) {
+    if (!clar || clar.busy) return;
+    var d = draft(),
+      ns = dropNote(d.q, el.getAttribute('data-note'));
+    if (!ns) return;
+    clar.busy = true;
+    d.pairDraft = null;
+    d.pairExtra = null;
+    d.pairCustom = null;
+    delete d.split;
+    delete d.splitApp;
+    commitAnswer(ns, null, 0, { slot: 'taste-clear', value: null });
+  },
+  'taste-clear': function () {
+    if (!clar || clar.busy) return;
+    var d = draft(),
+      ns = clearTaste(d.q);
+    if (!ns) return;
+    clar.busy = true;
+    d.tasteCleared = true;
+    d.pairDraft = null;
+    d.pairExtra = null;
+    d.pairCustom = null;
+    delete d.split;
+    delete d.splitApp;
+    commitAnswer(ns, null, 0, { slot: 'taste-clear', value: null });
+  },
+  'studio-open': function (el) {
+    studioOpen(el.getAttribute('data-value') || null);
+  },
+  account: function (el) {
+    openAccount(el);
+  },
+  'proj-contact': function (el) {
+    var d = draft(),
+      sec = el.closest('[data-psec="company"]');
+    if (!sec) return;
+    var open = !sec.classList.contains('is-edit');
+    if (!open && !projDone(d.project || {}).company) return;
+    d.contactEdit = open;
+    sec.classList.toggle('is-edit', open);
+    el.setAttribute('aria-expanded', String(open));
+    el.querySelector('span').textContent = t(
+      open ? 'req.finish' : 'common.edit',
+    );
+    if (!open) {
+      var card = sec.querySelector('[data-idcard]');
+      if (card) card.innerHTML = idcardHTML(d.project || {});
+    } else {
+      var first = sec.querySelector('input');
+      if (first)
+        safe(function () {
+          first.focus({ preventScroll: true });
+        });
+    }
   },
   'skip-q': function (el) {
     answerQuestion(el, null);
@@ -1188,6 +1364,7 @@ var ACT = {
   'send-sample': sendSample,
   tab: function (el) {
     state.listTab = el.getAttribute('data-tab');
+    paintNav('list');
     $screen.querySelectorAll('.c-tab').forEach(function (x) {
       x.setAttribute('aria-selected', String(x === el));
     });
@@ -1202,8 +1379,40 @@ var ACT = {
     go('sample', { requestId: el.getAttribute('data-id') });
   },
   'open-order': function (el) {
-    state.listTab = 'orders';
     go('orderDetail', { orderId: el.getAttribute('data-id') });
+  },
+  /* a section of the sidebar: the first click opens it and shows its page, a click on the open section closes it */
+  'nav-grp': function (el) {
+    var g = el.getAttribute('data-grp'),
+      v = el.getAttribute('data-view'),
+      here = (VIEWS[state.view] || {}).nav === g;
+    if (window.innerWidth <= 900) {
+      if (!here) go(v);
+      return;
+    }
+    if (navOpen(g) && here) return setNavOpen(g, false);
+    setNavOpen(g, true);
+    if (!here) {
+      state.lastStep = 0;
+      go(v);
+    }
+  },
+  /* sidebar sub-entries: « En cours » / « Terminées », « Tendances · pays » / « Monde » */
+  'nav-sub': function (el) {
+    var v = el.getAttribute('data-view'),
+      k = el.getAttribute('data-tab');
+    if (v === 'list') {
+      state.listTab = k;
+      if (state.view === 'list') {
+        var b = $screen.querySelector('.c-tab[data-tab="' + cssEsc(k) + '"]');
+        if (b) ACT.tab(b);
+        return;
+      }
+      return go('list');
+    }
+    state.navSub = k;
+    if (state.view === v) return scrollToSub($screen);
+    go(v);
   },
   advance: function (el) {
     safe(function () {
@@ -1432,6 +1641,273 @@ function refreshLive() {
     safe(function () {
       v.refresh();
     });
+  safe(function () {
+    paintNav(v && v.nav);
+  });
+}
+
+/* ───────────────────────── Boot ───────────────────────── */
+/* V5 — the sidebar can be hidden and brought back (button, ⌘/Ctrl + B); the choice is remembered */
+/* V5 — 1…9 answer the current question (the option cards carry their number) */
+function digitPick(e) {
+  if (
+    state.view !== 'clarify' ||
+    !clar ||
+    clar.busy ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey
+  )
+    return;
+  if (clar.studio && clar.studio.h) return; // the dosing studio is open over the orbit
+  var tg = e.target;
+  if (
+    tg &&
+    (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))
+  )
+    return;
+  var n = /^[1-9]$/.test(e.key) ? +e.key : 0;
+  if (!n) return;
+  var qs = $screen.querySelector('[data-question]');
+  if (!qs) return;
+  var list = qs.querySelectorAll(
+    '.c-pcard, .c-mode, .c-flav, .m-orbit__sat, .c-pair',
+  );
+  var el = list[n - 1];
+  if (!el) return;
+  e.preventDefault();
+  el.click();
+}
+function paintUser() {
+  var c = contact(),
+    co = company(),
+    g = isGuest();
+  var n = document.querySelector('[data-user-name]'),
+    k = document.querySelector('[data-user-company]'),
+    av = document.querySelector('.c-user__avatar');
+  var box = document.querySelector('.c-user');
+  if (box) box.classList.toggle('is-guest', g);
+  if (n)
+    n.textContent = g ? t('acct.guest') : c.name || c.short || 'Julien Martin';
+  if (k) k.textContent = g ? t('acct.guestSub') : co.name || '';
+  if (av) av.textContent = g ? '?' : (c.short || c.name || 'J').charAt(0);
+  var b = document.querySelector('.c-user__btn');
+  if (b)
+    b.setAttribute(
+      'aria-label',
+      t('acct.menu') + ' · ' + (n ? n.textContent : ''),
+    );
+}
+var acctMenu = null;
+function closeAccount() {
+  if (!acctMenu) return;
+  var m = acctMenu;
+  acctMenu = null;
+  m.el.classList.remove('is-open');
+  setTimeout(function () {
+    if (m.el.parentNode) m.el.parentNode.removeChild(m.el);
+  }, 200);
+  document.removeEventListener('pointerdown', m.out, true);
+  document.removeEventListener('keydown', m.key, true);
+  m.btn.setAttribute('aria-expanded', 'false');
+}
+function openAccount(btn) {
+  if (acctMenu) {
+    closeAccount();
+    return;
+  }
+  var demo = Store.account || {},
+    dc = demo.contact || {},
+    dco = demo.company || {};
+  var el = document.createElement('div');
+  el.className = 'c-acct';
+  el.setAttribute('role', 'menu');
+  el.innerHTML = isGuest()
+    ? '<p class="c-acct__k">' +
+      tx('acct.as') +
+      '</p>' +
+      '<button type="button" class="c-acct__who" role="menuitem" data-acct="in"><span class="c-user__avatar" aria-hidden="true">' +
+      esc((dc.short || dc.name || 'J').charAt(0)) +
+      '</span><span><strong>' +
+      esc(dc.name || 'Julien Martin') +
+      '</strong><small>' +
+      esc([dco.name, dc.email].filter(Boolean).join(' · ')) +
+      '</small></span>' +
+      ico('arrowRight', 'c-ico--18') +
+      '</button>' +
+      '<p class="c-acct__note">' +
+      tx('acct.demo') +
+      '</p>'
+    : '<div class="c-acct__me"><span class="c-user__avatar" aria-hidden="true">' +
+      esc((dc.short || dc.name || 'J').charAt(0)) +
+      '</span><span><strong>' +
+      esc(dc.name || '') +
+      '</strong><small>' +
+      esc(dc.email || '') +
+      '</small></span></div>' +
+      '<button type="button" class="c-acct__out" role="menuitem" data-acct="out"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4.5H5.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H8M12 6.5 15.5 10 12 13.5M15.5 10H8"/></svg>' +
+      tx('acct.out') +
+      '</button>';
+  document.body.appendChild(el);
+  var r = btn.getBoundingClientRect(),
+    mobile = window.innerWidth <= 900;
+  el.style.left =
+    Math.max(
+      8,
+      Math.min(window.innerWidth - 288, mobile ? r.right - 280 : r.left),
+    ) + 'px';
+  if (mobile) el.style.top = r.bottom + 8 + 'px';
+  else el.style.bottom = window.innerHeight - r.top + 8 + 'px';
+  requestAnimationFrame(function () {
+    el.classList.add('is-open');
+  });
+  var out = function (e) {
+    if (!el.contains(e.target) && !btn.contains(e.target)) closeAccount();
+  };
+  var key = function (e) {
+    if (e.key === 'Escape') {
+      closeAccount();
+      btn.focus();
+    }
+  };
+  document.addEventListener('pointerdown', out, true);
+  document.addEventListener('keydown', key, true);
+  el.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-acct]');
+    if (!b) return;
+    var inn = b.getAttribute('data-acct') === 'in';
+    closeAccount();
+    setGuest(!inn);
+  });
+  acctMenu = { el: el, btn: btn, out: out, key: key };
+  btn.setAttribute('aria-expanded', 'true');
+  var f = el.querySelector('button');
+  if (f)
+    safe(function () {
+      f.focus({ preventScroll: true });
+    });
+}
+function setGuest(on) {
+  var shell = document.getElementById('view-client');
+  var apply = function () {
+    guestSince = on ? Date.now() : 0;
+    try {
+      if (on) localStorage.setItem(GUEST_KEY, String(guestSince));
+      else localStorage.removeItem(GUEST_KEY);
+    } catch {
+      /* private mode */
+    }
+    state.draft = null;
+    state.done = null;
+    state.homeText = '';
+    paintUser();
+    state.view = 'home';
+    writeHash('home', true);
+    teardown();
+    paint();
+    toast(
+      on
+        ? t('acct.bye')
+        : t('acct.hello', { name: contact().short || contact().name || '' }),
+    );
+  };
+  if (!on && shell && !reduced()) {
+    shell.classList.add('is-signing');
+    var veil = document.createElement('div');
+    veil.className = 'c-signin';
+    veil.innerHTML =
+      '<span class="c-signin__ring" aria-hidden="true"></span><span>' +
+      tx('acct.signing') +
+      '</span>';
+    document.body.appendChild(veil);
+    requestAnimationFrame(function () {
+      veil.classList.add('is-in');
+    });
+    setTimeout(function () {
+      apply();
+      veil.classList.remove('is-in');
+      setTimeout(function () {
+        veil.remove();
+        shell.classList.remove('is-signing');
+      }, 500);
+    }, 900);
+  } else apply();
+}
+function sideInit() {
+  document.addEventListener('keydown', digitPick);
+  var shell = document.getElementById('view-client'),
+    inner = shell && shell.querySelector('.c-side__in'),
+    main = shell && shell.querySelector('.c-main');
+  if (!inner || !main) return;
+  var PANEL =
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="3"/><path d="M8 4v12"/></svg>';
+  var close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'c-sidetoggle';
+  close.innerHTML = PANEL;
+  var open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'c-sideopen';
+  open.innerHTML =
+    PANEL +
+    '<span class="c-brand__mark" aria-hidden="true"><i></i><i></i></span>';
+  inner.insertBefore(close, inner.firstChild);
+  main.insertBefore(open, main.firstChild);
+  var key = 'nota.v5.side';
+  var set = function (closed, user) {
+    shell.classList.toggle('is-side-closed', closed);
+    close.setAttribute('aria-expanded', String(!closed));
+    open.setAttribute('aria-expanded', String(!closed));
+    open.hidden = !closed;
+    open.tabIndex = closed ? 0 : -1;
+    if (user) {
+      try {
+        localStorage.setItem(key, closed ? '1' : '0');
+      } catch {
+        /* private mode */
+      }
+      safe(function () {
+        (closed ? open : close).focus({ preventScroll: true });
+      });
+    }
+  };
+  var label = function () {
+    close.setAttribute('aria-label', t('side.close'));
+    close.title = t('side.close') + ' (⌘/Ctrl + B)';
+    open.setAttribute('aria-label', t('side.open'));
+    open.title = t('side.open') + ' (⌘/Ctrl + B)';
+  };
+  label();
+  onLocale(label);
+  close.addEventListener('click', function () {
+    set(true, true);
+  });
+  open.addEventListener('click', function () {
+    set(false, true);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (
+      !(e.metaKey || e.ctrlKey) ||
+      e.altKey ||
+      e.shiftKey ||
+      String(e.key).toLowerCase() !== 'b'
+    )
+      return;
+    var tg = e.target,
+      typing =
+        tg &&
+        (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName));
+    if (typing || shell.hidden) return;
+    e.preventDefault();
+    set(!shell.classList.contains('is-side-closed'), true);
+  });
+  var saved = '0';
+  try {
+    saved = localStorage.getItem(key) || '0';
+  } catch {
+    /* ignore */
+  }
+  set(saved === '1', false);
 }
 
 /* Démarrage (anciennement le corps de l'IIFE) : sans écran, moteur ou store, l'interface ne démarre pas. */
@@ -1624,18 +2100,8 @@ function start() {
     Store.subscribe(function () {
       refreshLive();
     });
-
-  /* ───────────────────────── Boot ───────────────────────── */
   (function boot() {
-    var c = contact(),
-      co = company();
-    var n = document.querySelector('[data-user-name]'),
-      k = document.querySelector('[data-user-company]');
-    if (n && (c.name || c.short)) n.textContent = c.name || c.short;
-    if (k && co.name) k.textContent = co.name;
-    var av = document.querySelector('.c-user__avatar');
-    if (av && (c.short || c.name))
-      av.textContent = (c.short || c.name).charAt(0);
+    paintUser();
     if (!I18N) {
       try {
         var saved = localStorage.getItem('nota.region');
@@ -1651,6 +2117,7 @@ function start() {
     localiseStatic();
     paintRegionButtons();
     onLocale(onLocaleChange);
+    sideInit();
     window.addEventListener('hashchange', route);
     var p = parseHash(location.hash);
     if (p && p.view) state.view = viewFor(p);
@@ -1664,4 +2131,4 @@ function start() {
 }
 start();
 
-export { VIEWS, go };
+export { VIEWS, go, guestSince, listTabNow, paintNav };

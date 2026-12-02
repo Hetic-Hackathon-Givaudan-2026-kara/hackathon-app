@@ -32,12 +32,18 @@
       brandSub: 'Espace commercial',
       simTag: 'Simulation',
       simTagMore: " · ce que voit l'équipe commerciale",
-      protoTag: 'Prototype étudiant',
-      protoTagEvent: ' · Givaudan AI Challenge 2026',
+      protoTag: 'Givaudan AI Challenge 2026',
+      protoTagEvent: '',
       protoTagData: ' · données fictives',
       mePrefix: 'Connectée :',
       clientView: 'Vue client',
+      brandHome: 'Nota · accueil client',
       h1: 'Commandes',
+      flowLive: 'Routage en direct',
+      skyThr: 'Seuil {amount}',
+      skyHint: 'Hauteur = montant HT',
+      skyAria:
+        'Dossiers des {days} derniers jours : {n}. Directes : {d}, accompagnées : {a}, demandes d’expert : {x}. Hauteur selon le montant, seuil à {th}.',
       lanesAria: 'Les deux types de commandes (cliquer pour filtrer)',
       laneDirect: 'Commandes directes',
       laneDirectSub: 'Confirmées sans intervention',
@@ -154,6 +160,8 @@
       whyK: 'Pourquoi accompagnée',
       whyAmount:
         '{amount}, au-dessus du seuil de {th} : un commercial confirme prix et planning.',
+      whyDirect:
+        '{amount}, sous le seuil de {th} : la commande passe en direct, sans intervention.',
       whyDefault:
         'Commande au-delà des conditions standard : un commercial confirme prix et planning.',
       autoT: 'Confirmée automatiquement le {date}',
@@ -226,18 +234,24 @@
         'Quantité sous le minimum de commande ({moq}) : un commercial confirme.',
       whyRef: 'Référence absente du catalogue : un commercial vérifie.',
       whyQty: 'Quantité à préciser : un commercial confirme avec le client.',
-      protoTagShort: 'Prototype',
+      protoTagShort: 'Démo',
     },
     en: {
       brandSub: 'Sales workspace',
       simTag: 'Simulation',
       simTagMore: ' · what the sales team sees',
-      protoTag: 'Student prototype',
-      protoTagEvent: ' · Givaudan AI Challenge 2026',
+      protoTag: 'Givaudan AI Challenge 2026',
+      protoTagEvent: '',
       protoTagData: ' · fictional data',
       mePrefix: 'Signed in as',
       clientView: 'Client view',
+      brandHome: 'Nota · client home',
       h1: 'Orders',
+      flowLive: 'Live routing',
+      skyThr: 'Threshold {amount}',
+      skyHint: 'Height = order value',
+      skyAria:
+        'Cases from the last {days} days: {n}. Direct: {d}, assisted: {a}, expert requests: {x}. Height shows the amount; threshold at {th}.',
       lanesAria: 'The two order types (select one to filter)',
       laneDirect: 'Direct orders',
       laneDirectSub: 'Confirmed automatically',
@@ -354,6 +368,8 @@
       whyK: 'Why assisted',
       whyAmount:
         '{amount}, above the {th} threshold: a sales rep confirms price and schedule.',
+      whyDirect:
+        '{amount}, below the {th} threshold: the order goes through directly, with no intervention.',
       whyDefault:
         'Order outside standard terms: a sales rep confirms price and schedule.',
       autoT: 'Confirmed automatically on {date}',
@@ -429,18 +445,24 @@
       whyRef: 'Reference not in the catalogue: a sales rep checks it.',
       whyQty:
         'Quantity still to be specified: a sales rep confirms with the client.',
-      protoTagShort: 'Prototype',
+      protoTagShort: 'Demo',
     },
     de: {
       brandSub: 'Vertriebsbereich',
       simTag: 'Simulation',
       simTagMore: ' · Ansicht des Vertriebsteams',
-      protoTag: 'Studentischer Prototyp',
-      protoTagEvent: ' · Givaudan AI Challenge 2026',
+      protoTag: 'Givaudan AI Challenge 2026',
+      protoTagEvent: '',
       protoTagData: ' · fiktive Daten',
       mePrefix: 'Angemeldet als',
       clientView: 'Kundenansicht',
+      brandHome: 'Nota · Kundenstartseite',
       h1: 'Bestellungen',
+      flowLive: 'Live-Routing',
+      skyThr: 'Schwelle {amount}',
+      skyHint: 'Höhe = Auftragswert',
+      skyAria:
+        'Vorgänge der letzten {days} Tage: {n}. Direkt: {d}, begleitet: {a}, Expertenanfragen: {x}. Die Höhe zeigt den Betrag; Schwelle bei {th}.',
       lanesAria: 'Die zwei Bestellarten (zum Filtern auswählen)',
       laneDirect: 'Direktbestellungen',
       laneDirectSub: 'Ohne Rückfrage bestätigt',
@@ -557,6 +579,8 @@
       whyK: 'Warum begleitet',
       whyAmount:
         '{amount}, über der Schwelle von {th}: Der Vertrieb bestätigt Preis und Liefertermin.',
+      whyDirect:
+        '{amount}, unter der Schwelle von {th}: Die Bestellung läuft direkt, ohne Eingriff.',
       whyDefault:
         'Bestellung außerhalb der Standardkonditionen: Der Vertrieb bestätigt Preis und Liefertermin.',
       autoT: 'Automatisch bestätigt am {date}',
@@ -628,18 +652,24 @@
       whyMoq: 'Unter der Mindestbestellmenge ({moq}): Der Vertrieb bestätigt.',
       whyRef: 'Referenz nicht im Katalog: Der Vertrieb prüft sie.',
       whyQty: 'Menge noch offen: Der Vertrieb klärt sie mit dem Kunden.',
-      protoTagShort: 'Prototyp',
+      protoTagShort: 'Demo',
     },
     es: {
       brandSub: 'Espacio comercial',
       simTag: 'Simulación',
       simTagMore: ' · lo que ve el equipo comercial',
-      protoTag: 'Prototipo de estudiantes',
-      protoTagEvent: ' · Givaudan AI Challenge 2026',
+      protoTag: 'Givaudan AI Challenge 2026',
+      protoTagEvent: '',
       protoTagData: ' · datos ficticios',
       mePrefix: 'Conectada como',
       clientView: 'Vista cliente',
+      brandHome: 'Nota · inicio del cliente',
       h1: 'Pedidos',
+      flowLive: 'Enrutamiento en directo',
+      skyThr: 'Umbral {amount}',
+      skyHint: 'Altura = importe del pedido',
+      skyAria:
+        'Expedientes de los últimos {days} días: {n}. Directos: {d}, acompañados: {a}, consultas a un experto: {x}. La altura indica el importe; umbral en {th}.',
       lanesAria: 'Los dos tipos de pedido (seleccione uno para filtrar)',
       laneDirect: 'Pedidos directos',
       laneDirectSub: 'Confirmados sin intervención',
@@ -759,6 +789,8 @@
       whyK: 'Por qué acompañado',
       whyAmount:
         '{amount}, por encima del umbral de {th}: un comercial confirma precio y plazos.',
+      whyDirect:
+        '{amount}, por debajo del umbral de {th}: el pedido pasa directo, sin intervención.',
       whyDefault:
         'Pedido fuera de las condiciones estándar: un comercial confirma precio y plazos.',
       autoT: 'Confirmado automáticamente el {date}',
@@ -833,18 +865,24 @@
       whyMoq: 'Por debajo del pedido mínimo ({moq}): un comercial lo confirma.',
       whyRef: 'Referencia fuera del catálogo: un comercial la verifica.',
       whyQty: 'Cantidad por precisar: un comercial la confirma con el cliente.',
-      protoTagShort: 'Prototipo',
+      protoTagShort: 'Demo',
     },
     it: {
       brandSub: 'Area commerciale',
       simTag: 'Simulazione',
       simTagMore: ' · ciò che vede il team commerciale',
-      protoTag: 'Prototipo studentesco',
-      protoTagEvent: ' · Givaudan AI Challenge 2026',
+      protoTag: 'Givaudan AI Challenge 2026',
+      protoTagEvent: '',
       protoTagData: ' · dati fittizi',
       mePrefix: 'Connessa come',
       clientView: 'Vista cliente',
+      brandHome: 'Nota · home cliente',
       h1: 'Ordini',
+      flowLive: 'Instradamento in diretta',
+      skyThr: 'Soglia {amount}',
+      skyHint: 'Altezza = valore dell’ordine',
+      skyAria:
+        'Pratiche degli ultimi {days} giorni: {n}. Dirette: {d}, assistite: {a}, richieste all’esperto: {x}. L’altezza indica l’importo; soglia a {th}.',
       lanesAria: 'I due tipi di ordine (selezioni per filtrare)',
       laneDirect: 'Ordini diretti',
       laneDirectSub: 'Confermati senza intervento',
@@ -961,6 +999,8 @@
       whyK: 'Perché assistito',
       whyAmount:
         '{amount}, sopra la soglia di {th}: un commerciale conferma prezzo e tempi.',
+      whyDirect:
+        '{amount}, sotto la soglia di {th}: l’ordine passa diretto, senza intervento.',
       whyDefault:
         'Ordine fuori dalle condizioni standard: un commerciale conferma prezzo e tempi.',
       autoT: 'Confermato automaticamente il {date}',
@@ -1036,7 +1076,7 @@
       whyRef: 'Referenza non presente a catalogo: un commerciale la verifica.',
       whyQty:
         'Quantità da precisare: un commerciale la conferma con il cliente.',
-      protoTagShort: 'Prototipo',
+      protoTagShort: 'Demo',
     },
   };
 
@@ -2343,6 +2383,27 @@
     );
   }
   function swatch(p, cls, size) {
+    var A = window.NotaArt,
+      art =
+        p && A && typeof A.svg === 'function'
+          ? safe(function () {
+              var id =
+                (A.has && A.has(p.noteId) && p.noteId) ||
+                (A.has && A.has(p.icon) && p.icon) ||
+                null;
+              return id ? A.svg(id, { size: (size || 16) * 2 }) : null;
+            }, null)
+          : null;
+    if (art)
+      return (
+        '<span class="s-sw s-sw--art' +
+        (cls ? ' ' + cls : '') +
+        '" style="--sw:' +
+        ((p && p.color) || '#E4E2DA') +
+        '" aria-hidden="true">' +
+        art +
+        '</span>'
+      );
     var c = (p && p.color) || '#E4E2DA';
     var k = (p && p.ink) || inkFor(c);
     return (
@@ -2518,9 +2579,11 @@
     return (
       '' +
       '<header class="s-bar" data-s="bar">' +
-      '<div class="s-brand"><span class="s-brand__word">Nota<i aria-hidden="true"></i></span>' +
+      '<button type="button" class="s-brand" data-act="home" ' +
+      TA({ 'aria-label': 'brandHome', title: 'brandHome' }) +
+      '><span class="s-brand__word">Nota<i aria-hidden="true"></i></span>' +
       T('brandSub').replace('<span ', '<span class="s-brand__sub" ') +
-      '</div>' +
+      '</button>' +
       '<div class="s-bar__tags" data-s="tags">' +
       '<span class="s-tag s-tag--sim">' +
       ico('eye') +
@@ -2554,11 +2617,38 @@
       '</div>' +
       '</header>' +
       '<main class="s-main" data-s="main">' +
+      '<section class="s-hero" data-s="hero">' +
       '<div class="s-head">' +
       '<h1 class="s-h1" data-t="h1">' +
       esc(tr('h1')) +
       '</h1>' +
       '<p class="s-head__date" data-s="date"></p>' +
+      '<span class="s-live"><i aria-hidden="true"></i>' +
+      T('flowLive') +
+      '</span>' +
+      '</div>' +
+      '<div class="s-hero__grid">' +
+      '<div class="s-sky" data-s="sky" role="img" aria-label="">' +
+      '<div class="s-sky__top" data-sky-top>' +
+      '<ul class="s-sky__legend">' +
+      SKY_KEYS.map(function (k) {
+        return (
+          '<li class="s-sky__key s-sky__key--' +
+          k.id +
+          '"><i></i>' +
+          T(k.key) +
+          '<b class="s-num" data-s="sky-' +
+          k.id +
+          '"></b></li>'
+        );
+      }).join('') +
+      '<li class="s-sky__key s-sky__key--pending" data-s="sky-pending-k"><i></i>' +
+      T('stPending') +
+      '<b class="s-num" data-s="sky-pending"></b></li></ul>' +
+      '<span class="s-sky__hint" data-t="skyHint">' +
+      esc(tr('skyHint')) +
+      '</span>' +
+      '</div>' +
       '</div>' +
       '<div class="s-lanes" role="group" ' +
       TA({ 'aria-label': 'lanesAria' }) +
@@ -2566,6 +2656,8 @@
       laneHtml('directe') +
       laneHtml('accompagnee') +
       '</div>' +
+      '</div>' +
+      '</section>' +
       '<div class="s-rule">' +
       '<p class="s-rule__txt" data-s="rule"></p>' +
       '<div class="s-popwrap" data-popwrap="rule">' +
@@ -2728,6 +2820,187 @@
     setText(el, fmt ? fmt(to) : fmtInt(to));
   }
 
+  /* V5 — « Paysage des commandes »: the order book as a lit 3D landscape (src/skyline3d.js, raw WebGL1). One column per
+     case: x = received day (today at the front right), lane = type, height = amount; the routing threshold is a fine level
+     across the scene. The scene mirrors the table: filtered-out cases dim, hover shows the case, click opens its drawer.
+     Without WebGL (or without the module) the area is dropped and the two lane cards take the full width. */
+  var SKY_KEYS = [
+    { id: 'directe', key: 'segDirect' },
+    { id: 'accompagnee', key: 'segAssisted' },
+    { id: 'expert', key: 'segExpert' },
+  ];
+  function renderSky() {
+    var host = q('[data-s="sky"]'),
+      grid = q('.s-hero__grid');
+    if (!host || !grid) return;
+    if (S.sky === undefined) {
+      var M = window.NotaSkyline3D;
+      S.sky =
+        M && typeof M.mount === 'function'
+          ? safe(function () {
+              return M.mount(host, {
+                pick: skyPick,
+                tip: skyTip,
+                fail: skyFail,
+                reduced: reducedMotion(),
+              });
+            }, null)
+          : null;
+    }
+    if (grid.classList.contains('is-flat') !== !S.sky)
+      grid.classList.toggle('is-flat', !S.sky);
+    if (!S.sky) return;
+    var n = now(),
+      today0 = dayStart(n),
+      oldest = today0;
+    S.rows.forEach(function (r) {
+      if (r.receivedAt) {
+        var d0 = dayStart(r.receivedAt);
+        if (d0 < oldest) oldest = d0;
+      }
+    });
+    var days = Math.max(
+      14,
+      Math.min(30, Math.round((today0 - oldest) / 864e5) + 1),
+    );
+    var start = new Date(
+      n.getFullYear(),
+      n.getMonth(),
+      n.getDate() - (days - 1),
+    ).getTime();
+    var cnt = { directe: 0, accompagnee: 0, expert: 0 },
+      rows = [],
+      hot = 0;
+    S.rows.forEach(function (r) {
+      var at = r.receivedAt ? r.receivedAt.getTime() : n.getTime();
+      if (at < start) return;
+      var type = r.type in cnt ? r.type : 'accompagnee';
+      cnt[type]++;
+      if (r.needsAction) hot++;
+      rows.push({
+        id: r.id,
+        type: type,
+        amount: r.amountEur,
+        at: Math.min(at, n.getTime()),
+        hot: r.needsAction,
+        dim: S.skyPeek ? S.skyPeek !== type || !matches(r, true) : !matches(r),
+        sel: S.openId === r.id,
+        fresh: !!S.fresh[r.id],
+      });
+    });
+    var ticks = [];
+    for (var k = 0; ; k++) {
+      var t = new Date(
+        n.getFullYear(),
+        n.getMonth(),
+        n.getDate() - 7 * k,
+        12,
+      ).getTime();
+      if (t < start) break;
+      ticks.unshift({
+        t: t,
+        text: k ? fmtDay(new Date(t)) : tr('pToday'),
+        accent: !k,
+      });
+    }
+    var th = threshold();
+    SKY_KEYS.forEach(function (x) {
+      setText(q('[data-s="sky-' + x.id + '"]'), fmtInt(cnt[x.id]));
+    });
+    setText(q('[data-s="sky-pending"]'), fmtInt(hot));
+    q('[data-s="sky-pending-k"]').hidden = !hot;
+    var aria = tr('skyAria', {
+      days: fmtInt(days),
+      n: rows.length,
+      d: fmtInt(cnt.directe),
+      a: fmtInt(cnt.accompagnee),
+      x: fmtInt(cnt.expert),
+      th: fmtEurHT(th),
+    });
+    if (host.getAttribute('aria-label') !== aria)
+      host.setAttribute('aria-label', aria);
+    S.sky.data({
+      rows: rows,
+      start: start,
+      days: days,
+      now: n.getTime(),
+      threshold: th,
+      thrLabel: tr('skyThr', { amount: fmtEurHT(th) }),
+      ticks: ticks,
+    });
+  }
+  /* click on a column = click on its table row (same drawer, focus returns to the row) */
+  function skyPick(id) {
+    if (!S || !rowById(id)) return;
+    var li = S.rowEls[id];
+    openDrawer(id, li ? li.firstElementChild : null);
+  }
+  function skyTip(id) {
+    var r = S && rowById(id);
+    if (!r) return '';
+    var p = r.product,
+      c = (p && p.color) || '#E4E2DA';
+    return (
+      '<span class="nsky-tip__k nsky-tip__k--' +
+      r.type +
+      '"><i></i>' +
+      esc(kindLabel(r.type)) +
+      '</span>' +
+      '<strong class="nsky-tip__t" translate="no">' +
+      esc(r.client.name) +
+      '</strong>' +
+      '<span class="nsky-tip__p"><i style="background:' +
+      c +
+      '"></i>' +
+      esc(productName(p)) +
+      '</span>' +
+      '<span class="nsky-tip__row">' +
+      (r.amountEur != null
+        ? '<b class="nsky-tip__a">' + esc(fmtEurHT(r.amountEur)) + '</b>'
+        : '') +
+      '<span class="nsky-tip__w">' +
+      esc(relTime(r.receivedAt)) +
+      '</span></span>' +
+      (r.needsAction
+        ? '<span class="nsky-tip__s"><i></i>' + esc(tr('s_revue')) + '</span>'
+        : '')
+    );
+  }
+  /* hovering (mouse) or focusing a lane card previews its columns in the scene; the click still filters */
+  function onLanePeek(ev) {
+    if (!S || !S.sky) return;
+    if (
+      ev.pointerType &&
+      ev.pointerType !== 'mouse' &&
+      ev.pointerType !== 'pen'
+    )
+      return;
+    var lane = ev.target.closest ? ev.target.closest('.s-lane') : null;
+    var to =
+      ev.type === 'pointerover' || ev.type === 'focusin'
+        ? (lane && lane.getAttribute('data-lane')) || null
+        : null;
+    if (ev.type === 'pointerout' || ev.type === 'focusout') {
+      var next =
+        ev.relatedTarget && ev.relatedTarget.closest
+          ? ev.relatedTarget.closest('.s-lane')
+          : null;
+      to = next ? next.getAttribute('data-lane') : null;
+    }
+    if (to === S.skyPeek) return;
+    S.skyPeek = to;
+    renderSky();
+  }
+  function skyFail() {
+    if (!S || !S.sky) return;
+    try {
+      S.sky.destroy();
+    } catch {
+      /* ignore */
+    }
+    S.sky = null;
+    renderSky();
+  }
   function renderLanes(k) {
     var seg = S.seg;
     ['directe', 'accompagnee'].forEach(function (id) {
@@ -3299,11 +3572,22 @@
           }, null)
         : null;
     var amount = num(first(routing.amountEur, r.amountEur)),
-      th = num(first(routing.thresholdEur, threshold()));
+      th = threshold();
     var qty = num(first(o && o.qtyKg, r.qtyKg)),
       pack = num(o && o.packKg);
     var line = null;
-    if (rule === 'montant-seuil' && amount != null && th != null)
+    // V6.5 — the amount rule is read under the current threshold (the slider), like the lanes
+    if (
+      (!rule || rule === 'standard' || rule === 'montant-seuil') &&
+      amount != null
+    ) {
+      if (r.type === 'accompagnee' && amount >= th) rule = 'montant-seuil';
+      else if (r.type === 'directe')
+        line = tr('whyDirect', { amount: fmtEurHT(amount), th: fmtEurHT(th) });
+    }
+    if (line) {
+      /* already read under the current threshold */
+    } else if (rule === 'montant-seuil' && amount != null && th != null)
       line = tr('whyAmount', { amount: fmtEurHT(amount), th: fmtEurHT(th) });
     else if (rule === 'quantite-non-multiple' && qty != null && pack != null)
       line = tr('whyMultiple', { qty: fmtKg(qty), pack: fmtKg(pack) });
@@ -3889,6 +4173,7 @@
     setText(q('[data-s="date"]'), fmtLongDate(now()));
     renderRegion();
     renderLanes(k);
+    renderSky();
     renderRule();
     renderToolbar(visible.length);
     renderList(visible);
@@ -4320,6 +4605,9 @@
     switch (act) {
       case 'client':
         window.location.hash = '#client';
+        break;
+      case 'home':
+        window.location.hash = '#accueil';
         break;
       case 'lane': {
         var lane = el.getAttribute('data-lane');
@@ -4760,6 +5048,9 @@
     el.addEventListener('input', onInput);
     el.addEventListener('change', onChange);
     el.addEventListener('keydown', onKey);
+    ['pointerover', 'pointerout', 'focusin', 'focusout'].forEach(function (t) {
+      el.addEventListener(t, onLanePeek);
+    });
     document.addEventListener('pointerdown', onDocPointer, true);
     window.addEventListener('resize', onResize);
     var st = store();
@@ -4809,6 +5100,14 @@
         /* ignore */
       }
     }
+    if (S.sky) {
+      try {
+        S.sky.destroy();
+      } catch {
+        /* ignore */
+      }
+      S.sky = null;
+    }
     if (S.raf) cancelAnimationFrame(S.raf);
     if (S.resizeRaf) cancelAnimationFrame(S.resizeRaf);
     clearTimeout(S.relangT);
@@ -4818,6 +5117,9 @@
     el.removeEventListener('input', onInput);
     el.removeEventListener('change', onChange);
     el.removeEventListener('keydown', onKey);
+    ['pointerover', 'pointerout', 'focusin', 'focusout'].forEach(function (t) {
+      el.removeEventListener(t, onLanePeek);
+    });
     document.removeEventListener('pointerdown', onDocPointer, true);
     window.removeEventListener('resize', onResize);
     el.innerHTML = '';

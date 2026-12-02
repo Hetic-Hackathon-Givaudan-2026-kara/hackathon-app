@@ -1,7 +1,8 @@
 /* Nota — helpers partagés de l'interface client : globales, textes (STR + i18n t/tx/lang/loc), typographie,
    formats, icônes, façade NotaMotion, état partagé, session, lectures du store, toast. Découpé de l'ancien
    web/src/nota/app.js sans changement de comportement. */
-import { VIEWS } from './app.js';
+
+import { VIEWS, guestSince } from './app.js';
 
 var E = window.NotaEngine;
 var Store = window.NotaStore;
@@ -68,12 +69,51 @@ var STR = {
     'Nuova richiesta',
   ],
   'nav.list': [
-    'Mes demandes',
-    'My requests',
-    'Meine Anfragen',
-    'Mis solicitudes',
-    'Le mie richieste',
+    'Mes commandes',
+    'My orders',
+    'Meine Bestellungen',
+    'Mis pedidos',
+    'I miei ordini',
   ],
+  'nav.trends': ['Tendances', 'Trends', 'Trends', 'Tendencias', 'Tendenze'],
+  'nav.active': ['En cours', 'In progress', 'Laufend', 'En curso', 'In corso'],
+  'nav.done': [
+    'Terminées',
+    'Completed',
+    'Abgeschlossen',
+    'Terminados',
+    'Completati',
+  ],
+  'nav.world': ['Monde', 'World', 'Welt', 'Mundo', 'Mondo'],
+  'list.lead': [
+    'Vos commandes et vos échantillons, en cours et terminés.',
+    'Your orders and samples, in progress and completed.',
+    'Ihre Bestellungen und Muster, laufend und abgeschlossen.',
+    'Sus pedidos y muestras, en curso y terminados.',
+    'I Suoi ordini e campioni, in corso e completati.',
+  ],
+  'list.state': [
+    'État des commandes',
+    'Order status',
+    'Bestellstatus',
+    'Estado de los pedidos',
+    'Stato degli ordini',
+  ],
+  'list.history': [
+    'Historique',
+    'History',
+    'Verlauf',
+    'Historial',
+    'Cronologia',
+  ],
+  'list.emptyDone': [
+    'Rien de terminé pour l’instant.',
+    'Nothing completed yet.',
+    'Noch nichts abgeschlossen.',
+    'Nada terminado por ahora.',
+    'Ancora nulla di completato.',
+  ],
+  'tile.explore': ['Explorer', 'Explore', 'Entdecken', 'Explorar', 'Esplora'],
   'backstage.k': [
     'Coulisses',
     'Behind the scenes',
@@ -89,11 +129,11 @@ var STR = {
     'Vista Givaudan',
   ],
   proto: [
-    'Prototype étudiant · Givaudan AI Challenge 2026 · données fictives',
-    'Student prototype · Givaudan AI Challenge 2026 · fictional data',
-    'Studentischer Prototyp · Givaudan AI Challenge 2026 · fiktive Daten',
-    'Prototipo de estudiantes · Givaudan AI Challenge 2026 · datos ficticios',
-    'Prototipo studentesco · Givaudan AI Challenge 2026 · dati fittizi',
+    'Givaudan AI Challenge 2026 · données de démonstration',
+    'Givaudan AI Challenge 2026 · demo data',
+    'Givaudan AI Challenge 2026 · Demodaten',
+    'Givaudan AI Challenge 2026 · datos de demostración',
+    'Givaudan AI Challenge 2026 · dati dimostrativi',
   ],
   'err.screen': [
     'Cet écran n’a pas pu s’afficher.',
@@ -2030,13 +2070,6 @@ var STR = {
     'Cerco solo nelle schede tecniche del catalogo sintetico dimostrativo.',
   ],
   /* proposals */
-  'fmt.poudre': [
-    'Poudre à mélanger',
-    'Dry-mix powder',
-    'Pulver zum Anrühren',
-    'Polvo para mezclar',
-    'Polvere da miscelare',
-  ],
   'fmt.pret-a-boire': [
     'Prêt à boire',
     'Ready to drink',
@@ -2608,11 +2641,11 @@ var STR = {
     'Per un ordine diretto non serve alcuna convalida umana.',
   ],
   'done.a2': [
-    'Vous suivez l’expédition dans Mes demandes',
-    'Track the shipment in My requests',
-    'Verfolgen Sie den Versand unter „Meine Anfragen“',
-    'Siga el envío en Mis solicitudes',
-    'Segua la spedizione in Le mie richieste',
+    'Vous suivez l’expédition dans Mes commandes',
+    'Track the shipment in My orders',
+    'Verfolgen Sie den Versand unter „Meine Bestellungen“',
+    'Siga el envío en Mis pedidos',
+    'Segua la spedizione in I miei ordini',
   ],
   'done.a2s': [
     'Chaque étape est horodatée.',
@@ -2678,11 +2711,11 @@ var STR = {
     'La ricontatta con una proposta',
   ],
   'done.e2s': [
-    'Vous êtes prévenu dans Mes demandes.',
-    'You’ll be notified in My requests.',
-    'Sie werden unter „Meine Anfragen“ benachrichtigt.',
-    'Se le avisará en Mis solicitudes.',
-    'Sarà avvisato in Le mie richieste.',
+    'Vous êtes prévenu dans Mes commandes.',
+    'You’ll be notified in My orders.',
+    'Sie werden unter „Meine Bestellungen“ benachrichtigt.',
+    'Se le avisará en Mis pedidos.',
+    'Sarà avvisato in I miei ordini.',
   ],
   'done.s1': [
     'Le laboratoire prépare votre échantillon',
@@ -2692,18 +2725,18 @@ var STR = {
     'Il laboratorio prepara il Suo campione',
   ],
   'done.s1s': [
-    'Échantillon standard, sans frais dans ce prototype.',
-    'Standard sample, free of charge in this prototype.',
-    'Standardmuster, in diesem Prototyp kostenlos.',
-    'Muestra estándar, sin coste en este prototipo.',
-    'Campione standard, gratuito in questo prototipo.',
+    'Échantillon standard, sans frais.',
+    'Standard sample, free of charge.',
+    'Standardmuster, kostenlos.',
+    'Muestra estándar, sin coste.',
+    'Campione standard, gratuito.',
   ],
   'done.s2': [
-    'Vous suivez chaque étape dans Mes demandes',
-    'Follow every step in My requests',
-    'Verfolgen Sie jeden Schritt unter „Meine Anfragen“',
-    'Siga cada paso en Mis solicitudes',
-    'Segua ogni passaggio in Le mie richieste',
+    'Vous suivez chaque étape dans Mes commandes',
+    'Follow every step in My orders',
+    'Verfolgen Sie jeden Schritt unter „Meine Bestellungen“',
+    'Siga cada paso en Mis pedidos',
+    'Segua ogni passaggio in I miei ordini',
   ],
   'done.s2s': [
     'Préparation, expédition, réception.',
@@ -2713,18 +2746,32 @@ var STR = {
     'Preparazione, spedizione, ricezione.',
   ],
   'done.s3': [
-    'À réception, vous donnez votre avis',
-    'On receipt, you share your feedback',
-    'Nach Erhalt geben Sie Ihr Feedback',
-    'Al recibirla, nos da su opinión',
-    'Al ricevimento, ci dà il Suo parere',
+    'Vous testez et donnez votre verdict',
+    'You test it and give your verdict',
+    'Sie testen und geben Ihr Urteil ab',
+    'La prueba y da su veredicto',
+    'Lo prova e dà il suo verdetto',
   ],
   'done.s3s': [
-    'Puis vous commandez la référence en un geste.',
-    'Then you order the flavour in one step.',
-    'Dann bestellen Sie das Aroma mit einem Klick.',
-    'Y pide el aroma en un solo paso.',
-    'Poi ordina l’aroma in un solo gesto.',
+    '« Je valide », ou « À ajuster » : un expert reprend la main.',
+    '“Approve”, or “Adjust”: an expert takes over.',
+    '„Freigeben“ oder „Anpassen“: ein Experte übernimmt.',
+    '«Lo valido» o «Ajustar»: un experto toma el relevo.',
+    '«Approvo» o «Da modificare»: subentra un esperto.',
+  ],
+  'done.s4': [
+    'Vous commandez en un clic',
+    'You order in one click',
+    'Sie bestellen mit einem Klick',
+    'Hace su pedido en un clic',
+    'Ordina con un clic',
+  ],
+  'done.s4s': [
+    'Commande directe sous 5 000 € HT, accompagnée au-delà.',
+    'Direct order under €5,000 excl. VAT, assisted above.',
+    'Direktbestellung unter 5.000 € netto, darüber begleitet.',
+    'Pedido directo por debajo de 5.000 € sin IVA, acompañado por encima.',
+    'Ordine diretto sotto 5.000 € IVA esclusa, accompagnato oltre.',
   ],
   'done.trackReq': [
     'Suivre ma demande',
@@ -2741,6 +2788,1009 @@ var STR = {
     'Dossier trasmesso al team commerciale',
   ],
   'fx.stamp': ['Transmis', 'Sent', 'Übermittelt', 'Enviado', 'Trasmesso'],
+  'sc.eyebrow': [
+    'Validation olfactive',
+    'Olfactory check',
+    'Olfaktorische Prüfung',
+    'Validación olfativa',
+    'Validazione olfattiva',
+  ],
+  'sc.s1': [
+    'Diffusion des molécules',
+    'Molecules released',
+    'Moleküle freigesetzt',
+    'Difusión de moléculas',
+    'Diffusione delle molecole',
+  ],
+  'sc.s2': [
+    'Perception · bulbe olfactif',
+    'Perception · olfactory bulb',
+    'Wahrnehmung · Riechkolben',
+    'Percepción · bulbo olfativo',
+    'Percezione · bulbo olfattivo',
+  ],
+  'sc.s3': [
+    'Profil aromatique validé',
+    'Aroma profile confirmed',
+    'Aromaprofil bestätigt',
+    'Perfil aromático validado',
+    'Profilo aromatico validato',
+  ],
+  'pair.added': [
+    'Ajouté par vous',
+    'Added by you',
+    'Von Ihnen hinzugefügt',
+    'Añadido por usted',
+    'Aggiunto da lei',
+  ],
+  'pair.custom': [
+    'Sur mesure',
+    'Bespoke',
+    'Maßgeschneidert',
+    'A medida',
+    'Su misura',
+  ],
+  'pair.customWhy': [
+    'Hors catalogue : un expert confirme la faisabilité',
+    'Off-catalogue: an expert confirms feasibility',
+    'Außerhalb des Katalogs: ein Experte prüft die Machbarkeit',
+    'Fuera de catálogo: un experto confirma la viabilidad',
+    'Fuori catalogo: un esperto conferma la fattibilità',
+  ],
+  'pair.addedWhy': [
+    'Votre choix, hors des accords suggérés',
+    'Your pick, beyond the suggested pairings',
+    'Ihre Wahl, außerhalb der Vorschläge',
+    'Su elección, fuera de las sugerencias',
+    'La sua scelta, oltre gli abbinamenti suggeriti',
+  ],
+  'pair.req': [
+    'Notes sur mesure à étudier : {list}',
+    'Bespoke notes to assess: {list}',
+    'Maßgeschneiderte Noten zu prüfen: {list}',
+    'Notas a medida por estudiar: {list}',
+    'Note su misura da valutare: {list}',
+  ],
+  'mode.hPre': [
+    'Gardez « {name} » tel quel, ou associez-lui d’autres notes.',
+    'Keep “{name}” as is, or pair it with other notes.',
+    'Behalten Sie „{name}“ so, oder kombinieren Sie weitere Noten.',
+    'Mantenga «{name}» tal cual o combínelo con otras notas.',
+    'Tenga «{name}» così, o lo abbini ad altre note.',
+  ],
+  'presel.k': [
+    'Déjà compris',
+    'Already understood',
+    'Bereits verstanden',
+    'Ya entendido',
+    'Già capito',
+  ],
+  'presel.rm': [
+    'Retirer {name} et choisir une autre saveur',
+    'Remove {name} and pick another flavour',
+    '{name} entfernen und ein anderes Aroma wählen',
+    'Quitar {name} y elegir otro sabor',
+    'Togliere {name} e scegliere un altro gusto',
+  ],
+  'presel.none': [
+    'Aucune saveur retenue : vous choisirez à l’étape suivante',
+    'No flavour kept: you will choose next',
+    'Kein Aroma gewählt: Sie wählen im nächsten Schritt',
+    'Ningún sabor retenido: elegirá en el siguiente paso',
+    'Nessun gusto scelto: sceglierà al passo successivo',
+  ],
+  'uni.t': [
+    'Pour quel univers produit ?',
+    'For which product category?',
+    'Für welche Produktkategorie?',
+    '¿Para qué categoría de producto?',
+    'Per quale categoria di prodotto?',
+  ],
+  'uni.h': [
+    'Votre arôme ira dans quoi ? Les questions, les accords et les références s’adaptent.',
+    'What will your flavour go into? Questions, pairings and references adapt.',
+    'Wofür ist Ihr Aroma? Fragen, Kombinationen und Referenzen passen sich an.',
+    '¿En qué irá su aroma? Las preguntas, combinaciones y referencias se adaptan.',
+    'In cosa andrà il suo aroma? Domande, abbinamenti e referenze si adattano.',
+  ],
+  'uni.boissons': ['Boissons', 'Beverages', 'Getränke', 'Bebidas', 'Bevande'],
+  'uni.boissons.s': [
+    'Eaux, sodas, thés, boissons fonctionnelles',
+    'Waters, sodas, teas, functional drinks',
+    'Wasser, Limonaden, Tees, Funktionsgetränke',
+    'Aguas, refrescos, tés, bebidas funcionales',
+    'Acque, bibite, tè, bevande funzionali',
+  ],
+  'uni.laitier': [
+    'Produits laitiers & desserts',
+    'Dairy & desserts',
+    'Milchprodukte & Desserts',
+    'Lácteos y postres',
+    'Latticini e dessert',
+  ],
+  'uni.laitier.s': [
+    'Yaourts, desserts, glaces, végétal',
+    'Yoghurts, desserts, ice cream, plant-based',
+    'Joghurts, Desserts, Eis, pflanzlich',
+    'Yogures, postres, helados, vegetal',
+    'Yogurt, dessert, gelati, vegetale',
+  ],
+  'uni.nutrition': [
+    'Nutrition & sport',
+    'Nutrition & sport',
+    'Ernährung & Sport',
+    'Nutrición y deporte',
+    'Nutrizione e sport',
+  ],
+  'uni.nutrition.s': [
+    'Protéines, énergie, compléments',
+    'Protein, energy, supplements',
+    'Protein, Energie, Ergänzungen',
+    'Proteínas, energía, complementos',
+    'Proteine, energia, integratori',
+  ],
+  'uni.confiserie': [
+    'Confiserie & biscuiterie',
+    'Confectionery & bakery',
+    'Süßwaren & Backwaren',
+    'Confitería y galletería',
+    'Dolciumi e prodotti da forno',
+  ],
+  'uni.confiserie.s': [
+    'Bonbons, chocolat, biscuits, gâteaux',
+    'Sweets, chocolate, biscuits, cakes',
+    'Bonbons, Schokolade, Kekse, Kuchen',
+    'Caramelos, chocolate, galletas, pasteles',
+    'Caramelle, cioccolato, biscotti, torte',
+  ],
+  'uni.sale': [
+    'Salé & culinaire',
+    'Savoury & culinary',
+    'Herzhaft & Kulinarik',
+    'Salado y culinario',
+    'Salato e culinario',
+  ],
+  'uni.sale.s': [
+    'Snacks, sauces, plats cuisinés',
+    'Snacks, sauces, ready meals',
+    'Snacks, Saucen, Fertiggerichte',
+    'Snacks, salsas, platos preparados',
+    'Snack, salse, piatti pronti',
+  ],
+  'uni.in.boissons': [
+    'en boisson',
+    'in beverages',
+    'in Getränken',
+    'en bebidas',
+    'nelle bevande',
+  ],
+  'uni.in.laitier': [
+    'en produit laitier',
+    'in dairy',
+    'in Milchprodukten',
+    'en lácteos',
+    'nei latticini',
+  ],
+  'uni.in.nutrition': [
+    'en nutrition',
+    'in nutrition',
+    'in der Ernährung',
+    'en nutrición',
+    'nella nutrizione',
+  ],
+  'uni.in.confiserie': [
+    'en confiserie',
+    'in confectionery',
+    'in Süßwaren',
+    'en confitería',
+    'nei dolciumi',
+  ],
+  'uni.in.sale': [
+    'en culinaire',
+    'in savoury food',
+    'in der Kulinarik',
+    'en culinario',
+    'nel salato',
+  ],
+  'fmt.t': [
+    'Sous quelle forme voulez-vous l’arôme ?',
+    'In which form do you want the flavour?',
+    'In welcher Form möchten Sie das Aroma?',
+    '¿En qué forma quiere el aroma?',
+    'In quale forma desidera l’aroma?',
+  ],
+  'fmt.h': [
+    'Le choix dépend de votre procédé de fabrication.',
+    'It depends on your manufacturing process.',
+    'Das hängt von Ihrem Herstellungsprozess ab.',
+    'Depende de su proceso de fabricación.',
+    'Dipende dal suo processo di produzione.',
+  ],
+  'fmt.poudre': [
+    'Arôme en poudre',
+    'Powder flavour',
+    'Aroma in Pulverform',
+    'Aroma en polvo',
+    'Aroma in polvere',
+  ],
+  'fmt.poudre.s': [
+    'Mélanges secs, enrobages, pâtes',
+    'Dry blends, coatings, doughs',
+    'Trockenmischungen, Überzüge, Teige',
+    'Mezclas secas, recubrimientos, masas',
+    'Miscele secche, coperture, impasti',
+  ],
+  'fmt.liquide': [
+    'Arôme liquide',
+    'Liquid flavour',
+    'Flüssiges Aroma',
+    'Aroma líquido',
+    'Aroma liquido',
+  ],
+  'fmt.liquide.s': [
+    'Masses, sirops, sauces, cuissons',
+    'Masses, syrups, sauces, cooking',
+    'Massen, Sirupe, Saucen, Garen',
+    'Masas, jarabes, salsas, cocción',
+    'Masse, sciroppi, salse, cotture',
+  ],
+  'fmt.miss': [
+    'Arôme en poudre ou liquide',
+    'Powder or liquid flavour',
+    'Pulver- oder Flüssigaroma',
+    'Aroma en polvo o líquido',
+    'Aroma in polvere o liquido',
+  ],
+  'pair.helpU': [
+    'Des accords éprouvés {u}. Choisissez celui qui vous parle.',
+    'Proven pairings {u}. Pick the one you like.',
+    'Bewährte Kombinationen {u}. Wählen Sie Ihre.',
+    'Combinaciones probadas {u}. Elija la que le guste.',
+    'Abbinamenti collaudati {u}. Scelga quello che preferisce.',
+  ],
+  'px.yaourt': [
+    'Yaourt & dessert lacté',
+    'Yoghurt & dairy dessert',
+    'Joghurt & Milchdessert',
+    'Yogur y postre lácteo',
+    'Yogurt e dessert al latte',
+  ],
+  'px.glace': [
+    'Glace & sorbet',
+    'Ice cream & sorbet',
+    'Eis & Sorbet',
+    'Helado y sorbete',
+    'Gelato e sorbetto',
+  ],
+  'px.barre': [
+    'Barre protéinée',
+    'Protein bar',
+    'Proteinriegel',
+    'Barrita proteica',
+    'Barretta proteica',
+  ],
+  'px.gummies': [
+    'Gummies & compléments',
+    'Gummies & supplements',
+    'Gummies & Ergänzungen',
+    'Gominolas y complementos',
+    'Gummies e integratori',
+  ],
+  'px.bonbons': [
+    'Bonbons & gommes',
+    'Sweets & gums',
+    'Bonbons & Fruchtgummi',
+    'Caramelos y gominolas',
+    'Caramelle e gommose',
+  ],
+  'px.chocolat': [
+    'Chocolat & confiserie',
+    'Chocolate & confectionery',
+    'Schokolade & Konfekt',
+    'Chocolate y confitería',
+    'Cioccolato e confetteria',
+  ],
+  'px.biscuits': [
+    'Biscuits & gâteaux',
+    'Biscuits & cakes',
+    'Kekse & Kuchen',
+    'Galletas y pasteles',
+    'Biscotti e torte',
+  ],
+  'px.gum': [
+    'Chewing-gum',
+    'Chewing gum',
+    'Kaugummi',
+    'Chicle',
+    'Gomma da masticare',
+  ],
+  'px.snacks': [
+    'Chips & snacks',
+    'Crisps & snacks',
+    'Chips & Snacks',
+    'Patatas fritas y snacks',
+    'Patatine e snack',
+  ],
+  'px.sauces': [
+    'Sauces & assaisonnements',
+    'Sauces & seasonings',
+    'Saucen & Würzmittel',
+    'Salsas y condimentos',
+    'Salse e condimenti',
+  ],
+  'px.plats': [
+    'Plats cuisinés',
+    'Ready meals',
+    'Fertiggerichte',
+    'Platos preparados',
+    'Piatti pronti',
+  ],
+  'sc.ok': [
+    'Échantillon validé',
+    'Sample confirmed',
+    'Muster bestätigt',
+    'Muestra validada',
+    'Campione validato',
+  ],
+  'sc.okSub': [
+    '{name} part au laboratoire',
+    '{name} is on its way to the lab',
+    '{name} geht ins Labor',
+    '{name} va al laboratorio',
+    '{name} va in laboratorio',
+  ],
+  'conf.mt': [
+    '{notes} : on garde cet accord ?',
+    '{notes}: keep this pairing?',
+    '{notes}: diese Kombination behalten?',
+    '{notes}: ¿mantenemos esta combinación?',
+    '{notes}: teniamo questo abbinamento?',
+  ],
+  'conf.mh': [
+    'J’ai compris ces saveurs dans votre demande. Retirez-en une avec la croix, gardez l’accord ou partez sur une seule saveur.',
+    'I understood these flavours in your request. Remove one with the cross, keep the pairing, or go with a single flavour.',
+    'Diese Aromen habe ich in Ihrer Anfrage erkannt. Entfernen Sie eines mit dem Kreuz, behalten Sie die Kombination oder wählen Sie ein einzelnes Aroma.',
+    'Entendí estos sabores en su solicitud. Quite uno con la cruz, mantenga la combinación o elija un solo sabor.',
+    'Ho capito questi gusti nella Sua richiesta. Ne tolga uno con la croce, tenga l’abbinamento o scelga un solo gusto.',
+  ],
+  'conf.ma': [
+    'Accord {notes}',
+    'Pairing {notes}',
+    'Kombination {notes}',
+    'Combinación {notes}',
+    'Abbinamento {notes}',
+  ],
+  'conf.mas': [
+    'Je garde ces saveurs ensemble',
+    'I keep these flavours together',
+    'Ich behalte diese Aromen zusammen',
+    'Mantengo estos sabores juntos',
+    'Tengo questi gusti insieme',
+  ],
+  'conf.mus': [
+    'Je garde une seule saveur',
+    'I keep a single flavour',
+    'Ich behalte ein einzelnes Aroma',
+    'Me quedo con un solo sabor',
+    'Tengo un solo gusto',
+  ],
+  'presel.rm1': [
+    'Retirer {name}',
+    'Remove {name}',
+    '{name} entfernen',
+    'Quitar {name}',
+    'Togliere {name}',
+  ],
+  'conf.t': [
+    '{note} seule, ou en accord ?',
+    '{note} alone, or in a pairing?',
+    '{note} pur oder in Kombination?',
+    '¿{note} sola o en combinación?',
+    '{note} da sola o in abbinamento?',
+  ],
+  'conf.h': [
+    'J’ai compris {note}. Vous pouvez la garder seule ou lui associer jusqu’à deux arômes complémentaires.',
+    'I understood {note}. Keep it alone or pair it with up to two complementary flavours.',
+    'Ich habe {note} verstanden. Behalten Sie es allein oder kombinieren Sie es mit bis zu zwei ergänzenden Aromen.',
+    'Entendí {note}. Puede dejarla sola o combinarla con hasta dos sabores complementarios.',
+    'Ho capito {note}. Può tenerla da sola o abbinarla a un massimo di due gusti complementari.',
+  ],
+  'conf.u': [
+    '{note} seule',
+    '{note} alone',
+    'Nur {note}',
+    'Solo {note}',
+    'Solo {note}',
+  ],
+  'conf.us': [
+    'Je confirme cette saveur',
+    'I confirm this flavour',
+    'Ich bestätige dieses Aroma',
+    'Confirmo este sabor',
+    'Confermo questo gusto',
+  ],
+  'conf.a': [
+    '{note} + d’autres saveurs',
+    '{note} + other flavours',
+    '{note} + weitere Aromen',
+    '{note} + otros sabores',
+    '{note} + altri gusti',
+  ],
+  'conf.as': [
+    'J’ajoute un ou deux arômes complémentaires',
+    'I add one or two complementary flavours',
+    'Ich füge ein oder zwei ergänzende Aromen hinzu',
+    'Añado uno o dos sabores complementarios',
+    'Aggiungo uno o due gusti complementari',
+  ],
+  'acct.out': [
+    'Se déconnecter',
+    'Sign out',
+    'Abmelden',
+    'Cerrar sesión',
+    'Esci',
+  ],
+  'acct.in': [
+    'Se connecter',
+    'Sign in',
+    'Anmelden',
+    'Iniciar sesión',
+    'Accedi',
+  ],
+  'acct.guest': ['Invité', 'Guest', 'Gast', 'Invitado', 'Ospite'],
+  'acct.guestSub': [
+    'Non connecté',
+    'Not signed in',
+    'Nicht angemeldet',
+    'Sin sesión',
+    'Non connesso',
+  ],
+  'acct.as': [
+    'Continuer en tant que',
+    'Continue as',
+    'Weiter als',
+    'Continuar como',
+    'Continua come',
+  ],
+  'acct.menu': ['Compte', 'Account', 'Konto', 'Cuenta', 'Account'],
+  'acct.demo': [
+    'Compte de démonstration',
+    'Demo account',
+    'Demo-Konto',
+    'Cuenta de demostración',
+    'Account dimostrativo',
+  ],
+  'acct.bye': [
+    'Vous êtes déconnecté',
+    'You are signed out',
+    'Sie sind abgemeldet',
+    'Ha cerrado sesión',
+    'È disconnesso',
+  ],
+  'acct.hello': [
+    'Bon retour, {name}',
+    'Welcome back, {name}',
+    'Willkommen zurück, {name}',
+    'Bienvenido de nuevo, {name}',
+    'Bentornato, {name}',
+  ],
+  'acct.signing': [
+    'Connexion…',
+    'Signing in…',
+    'Anmeldung…',
+    'Conectando…',
+    'Accesso…',
+  ],
+  'home.eyebrowGuest': [
+    'Bienvenue · espace client Nota',
+    'Welcome · Nota client space',
+    'Willkommen · Nota Kundenbereich',
+    'Bienvenido · espacio cliente Nota',
+    'Benvenuto · area clienti Nota',
+  ],
+  'sc.meter': [
+    'molécules perçues',
+    'molecules perceived',
+    'Moleküle wahrgenommen',
+    'moléculas percibidas',
+    'molecole percepite',
+  ],
+  'sc.aria': [
+    'Une personne respire l’arôme retenu',
+    'A person breathes in the chosen flavour',
+    'Eine Person riecht am gewählten Aroma',
+    'Una persona huele el aroma elegido',
+    'Una persona respira l’aroma scelto',
+  ],
+  'pair.bar': [
+    'Votre accord',
+    'Your pairing',
+    'Ihre Kombination',
+    'Su combinación',
+    'Il suo abbinamento',
+  ],
+  'pair.hint': [
+    'Combinez autant de notes que vous voulez',
+    'Combine as many notes as you like',
+    'Kombinieren Sie beliebig viele Noten',
+    'Combine tantas notas como quiera',
+    'Combini tutte le note che vuole',
+  ],
+  'pair.go': [
+    'Valider l’accord',
+    'Confirm the pairing',
+    'Kombination bestätigen',
+    'Validar la combinación',
+    'Conferma l’abbinamento',
+  ],
+  'pair.none': [
+    'Choisissez une ou plusieurs notes',
+    'Choose one or more notes',
+    'Wählen Sie eine oder mehrere Noten',
+    'Elija una o varias notas',
+    'Scelga una o più note',
+  ],
+  'pair.rm': [
+    'Retirer {name}',
+    'Remove {name}',
+    '{name} entfernen',
+    'Quitar {name}',
+    'Togliere {name}',
+  ],
+  /* V5.2 — Studio d'accord (dosing an accord of N notes) */
+  'studio.open': [
+    'Doser l’accord',
+    'Fine-tune the blend',
+    'Mischung dosieren',
+    'Ajustar la mezcla',
+    'Dosare la miscela',
+  ],
+  'studio.openShort': ['Doser', 'Fine-tune', 'Dosieren', 'Ajustar', 'Dosare'],
+  'studio.openFocus': [
+    'Doser {name} dans l’accord',
+    'Fine-tune {name} in the blend',
+    '{name} in der Mischung dosieren',
+    'Ajustar {name} en la mezcla',
+    'Dosare {name} nella miscela',
+  ],
+  'studio.barSet': [
+    'Dosage réglé dans le studio',
+    'Blend set in the studio',
+    'Dosierung im Studio eingestellt',
+    'Dosificación ajustada en el estudio',
+    'Dosaggio impostato nello studio',
+  ],
+  'studio.k': [
+    'Studio d’accord',
+    'Blend studio',
+    'Mischstudio',
+    'Estudio de mezcla',
+    'Studio della miscela',
+  ],
+  'studio.indic': [
+    'Indicatif',
+    'Indicative',
+    'Richtwerte',
+    'Indicativo',
+    'Indicativo',
+  ],
+  'studio.demo1': [
+    'Simulation indicative',
+    'Indicative simulation',
+    'Richtwert-Simulation',
+    'Simulación indicativa',
+    'Simulazione indicativa',
+  ],
+  'studio.demo2': [
+    'Données de démonstration',
+    'Demo data',
+    'Demodaten',
+    'Datos de demostración',
+    'Dati dimostrativi',
+  ],
+  'studio.app': [
+    'Application',
+    'Application',
+    'Anwendung',
+    'Aplicación',
+    'Applicazione',
+  ],
+  'studio.app.eau': ['Eau', 'Water', 'Wasser', 'Agua', 'Acqua'],
+  'studio.app.soda': ['Soda', 'Soda', 'Softdrink', 'Refresco', 'Bibita'],
+  'studio.app.lacte': ['Lacté', 'Dairy', 'Milch', 'Lácteo', 'Latte'],
+  'studio.app.poudre': ['Poudre', 'Powder', 'Pulver', 'Polvo', 'Polvere'],
+  'studio.split': [
+    'Répartition',
+    'Split',
+    'Verteilung',
+    'Reparto',
+    'Ripartizione',
+  ],
+  'studio.splitHint': [
+    'Faites glisser les curseurs pour doser chaque note',
+    'Drag the handles to dose each note',
+    'Ziehen Sie die Regler, um jede Note zu dosieren',
+    'Arrastre los cursores para dosificar cada nota',
+    'Trascini i cursori per dosare ogni nota',
+  ],
+  'studio.divider': [
+    'Partage entre {a} et {b}',
+    'Split between {a} and {b}',
+    'Verteilung zwischen {a} und {b}',
+    'Reparto entre {a} y {b}',
+    'Ripartizione tra {a} e {b}',
+  ],
+  'studio.base': [
+    'Note de base',
+    'Base note',
+    'Basisnote',
+    'Nota base',
+    'Nota base',
+  ],
+  'studio.less': [
+    'Moins de {name}',
+    'Less {name}',
+    'Weniger {name}',
+    'Menos {name}',
+    'Meno {name}',
+  ],
+  'studio.more': [
+    'Plus de {name}',
+    'More {name}',
+    'Mehr {name}',
+    'Más {name}',
+    'Più {name}',
+  ],
+  'studio.focusOn': [
+    'Mettre en avant {name}',
+    'Highlight {name}',
+    '{name} hervorheben',
+    'Destacar {name}',
+    'Evidenziare {name}',
+  ],
+  'studio.presets': [
+    'Préréglages',
+    'Presets',
+    'Voreinstellungen',
+    'Ajustes rápidos',
+    'Preimpostazioni',
+  ],
+  'studio.p.balanced': [
+    'Équilibré',
+    'Balanced',
+    'Ausgewogen',
+    'Equilibrado',
+    'Equilibrato',
+  ],
+  'studio.p.base': [
+    'Base dominante',
+    'Base-led',
+    'Basis betont',
+    'Base dominante',
+    'Base dominante',
+  ],
+  'studio.p.bold': ['Audacieux', 'Bold', 'Mutig', 'Atrevido', 'Audace'],
+  'studio.custom': [
+    'Personnalisé',
+    'Custom',
+    'Individuell',
+    'Personalizado',
+    'Personalizzato',
+  ],
+  'studio.harmony': ['Harmonie', 'Harmony', 'Harmonie', 'Armonía', 'Armonia'],
+  'studio.h.great': [
+    'Très harmonieux',
+    'Very harmonious',
+    'Sehr harmonisch',
+    'Muy armonioso',
+    'Molto armonioso',
+  ],
+  'studio.h.good': [
+    'Harmonieux',
+    'Harmonious',
+    'Harmonisch',
+    'Armonioso',
+    'Armonioso',
+  ],
+  'studio.h.bold': [
+    'Contrasté',
+    'Contrasting',
+    'Kontrastreich',
+    'Contrastado',
+    'Contrastato',
+  ],
+  'studio.h.risky': [
+    'Audacieux, à tester',
+    'Daring, worth testing',
+    'Gewagt, zu testen',
+    'Atrevido, por probar',
+    'Audace, da provare',
+  ],
+  'studio.ring': [
+    'Harmonie {n} sur 100',
+    'Harmony {n} out of 100',
+    'Harmonie {n} von 100',
+    'Armonía {n} sobre 100',
+    'Armonia {n} su 100',
+  ],
+  'studio.dose': [
+    'Dosage conseillé',
+    'Suggested dosage',
+    'Empfohlene Dosierung',
+    'Dosis aconsejada',
+    'Dosaggio consigliato',
+  ],
+  'studio.dose.l': [
+    '≈ {g} par litre de boisson',
+    '≈ {g} per litre of drink',
+    '≈ {g} pro Liter Getränk',
+    '≈ {g} por litro de bebida',
+    '≈ {g} per litro di bevanda',
+  ],
+  'studio.dose.kg': [
+    '≈ {g} par kg de poudre',
+    '≈ {g} per kg of powder',
+    '≈ {g} pro kg Pulver',
+    '≈ {g} por kg de polvo',
+    '≈ {g} per kg di polvere',
+  ],
+  'studio.price': [
+    'Prix indicatif du mélange',
+    'Indicative blend price',
+    'Richtpreis der Mischung',
+    'Precio indicativo de la mezcla',
+    'Prezzo indicativo della miscela',
+  ],
+  'studio.price.l': [
+    'soit ≈ {eur} par litre',
+    'i.e. ≈ {eur} per litre',
+    'also ≈ {eur} pro Liter',
+    'o sea ≈ {eur} por litro',
+    'cioè ≈ {eur} al litro',
+  ],
+  'studio.price.kg': [
+    'soit ≈ {eur} par kg de poudre',
+    'i.e. ≈ {eur} per kg of powder',
+    'also ≈ {eur} pro kg Pulver',
+    'o sea ≈ {eur} por kg de polvo',
+    'cioè ≈ {eur} per kg di polvere',
+  ],
+  'studio.refs': [
+    'Références compatibles',
+    'Compatible flavours',
+    'Passende Aromen',
+    'Aromas compatibles',
+    'Aromi compatibili',
+  ],
+  'studio.refs.top': [
+    'En tête : {name}',
+    'Top match: {name}',
+    'Top-Treffer: {name}',
+    'En cabeza: {name}',
+    'In testa: {name}',
+  ],
+  'studio.refs.none': [
+    'Un expert affinera la formule',
+    'An expert will refine the formula',
+    'Ein Experte verfeinert die Rezeptur',
+    'Un experto afinará la fórmula',
+    'Un esperto affinerà la formula',
+  ],
+  'studio.read1': [
+    'Plutôt {a}',
+    'Mostly {a}',
+    'Eher {a}',
+    'Más bien {a}',
+    'Piuttosto {a}',
+  ],
+  'studio.read2': [
+    'Plutôt {a} et {b}',
+    'Mostly {a} and {b}',
+    'Eher {a} und {b}',
+    'Más bien {a} y {b}',
+    'Piuttosto {a} e {b}',
+  ],
+  'studio.adj.fruite': ['fruité', 'fruity', 'fruchtig', 'afrutado', 'fruttato'],
+  'studio.adj.sucre': ['sucré', 'sweet', 'süß', 'dulce', 'dolce'],
+  'studio.adj.gourmand': [
+    'gourmand',
+    'indulgent',
+    'genussvoll',
+    'goloso',
+    'goloso',
+  ],
+  'studio.adj.intensite': [
+    'intense',
+    'intense',
+    'intensiv',
+    'intenso',
+    'intenso',
+  ],
+  'studio.adj.acidite': ['acidulé', 'tangy', 'säuerlich', 'ácido', 'acidulo'],
+  'studio.adj.fraicheur': ['frais', 'fresh', 'frisch', 'fresco', 'fresco'],
+  'studio.dragHint': [
+    'Faites glisser les curseurs pour doser chaque note',
+    'Drag the handles to dose each note',
+    'Ziehen Sie die Regler, um jede Note zu dosieren',
+    'Arrastre los cursores para dosificar cada nota',
+    'Trascini i cursori per dosare ogni nota',
+  ],
+  'studio.profile': [
+    'Profil aromatique',
+    'Flavour profile',
+    'Aromaprofil',
+    'Perfil aromático',
+    'Profilo aromatico',
+  ],
+  'studio.radar': [
+    'Profil aromatique du mélange : {list}',
+    'Flavour profile of the blend: {list}',
+    'Aromaprofil der Mischung: {list}',
+    'Perfil aromático de la mezcla: {list}',
+    'Profilo aromatico della miscela: {list}',
+  ],
+  'studio.blend': [
+    'Votre mélange',
+    'Your blend',
+    'Ihre Mischung',
+    'Su mezcla',
+    'La Sua miscela',
+  ],
+  'studio.closest': [
+    'Plus proche au catalogue',
+    'Closest in the catalogue',
+    'Am nächsten im Katalog',
+    'Lo más cercano del catálogo',
+    'Il più vicino a catalogo',
+  ],
+  'studio.alone': [
+    '{name}, note seule',
+    '{name} on its own',
+    '{name} allein',
+    '{name}, nota sola',
+    '{name}, nota singola',
+  ],
+  'studio.compat': [
+    'Compatibilité',
+    'Compatibility',
+    'Verträglichkeit',
+    'Compatibilidad',
+    'Compatibilità',
+  ],
+  'studio.src.catalog': [
+    'Au catalogue',
+    'In the catalogue',
+    'Im Katalog',
+    'En catálogo',
+    'A catalogo',
+  ],
+  'studio.src.family': [
+    'Familles',
+    'Families',
+    'Familien',
+    'Familias',
+    'Famiglie',
+  ],
+  'studio.why.catalog': [
+    'Déjà associées dans {ref}',
+    'Already paired in {ref}',
+    'Bereits kombiniert in {ref}',
+    'Ya combinadas en {ref}',
+    'Già abbinate in {ref}',
+  ],
+  'studio.why.same': [
+    'Même famille : elles se fondent',
+    'Same family: they merge',
+    'Gleiche Familie: sie verschmelzen',
+    'Misma familia: se funden',
+    'Stessa famiglia: si fondono',
+  ],
+  'studio.why.comp': [
+    'Familles complémentaires',
+    'Complementary families',
+    'Sich ergänzende Familien',
+    'Familias complementarias',
+    'Famiglie complementari',
+  ],
+  'studio.why.far': [
+    'Contraste marqué, à doser finement',
+    'Strong contrast, dose it lightly',
+    'Starker Kontrast, fein dosieren',
+    'Contraste marcado, dosificar con cuidado',
+    'Contrasto marcato, da dosare con cura',
+  ],
+  'studio.tip.ok': [
+    'Répartition conseillée pour cet accord',
+    'Suggested split for this blend',
+    'Empfohlene Verteilung für diese Mischung',
+    'Reparto aconsejado para esta mezcla',
+    'Ripartizione consigliata per questa miscela',
+  ],
+  'studio.tip.gain': [
+    'L’équilibre conseillé gagne {n} points d’harmonie',
+    'The suggested balance gains {n} harmony points',
+    'Die empfohlene Balance bringt {n} Harmoniepunkte',
+    'El equilibrio aconsejado gana {n} puntos de armonía',
+    'L’equilibrio consigliato guadagna {n} punti di armonia',
+  ],
+  'studio.tip.trace': [
+    '{name} à {pct} : à peine perceptible',
+    '{name} at {pct}: barely noticeable',
+    '{name} bei {pct}: kaum wahrnehmbar',
+    '{name} al {pct}: apenas perceptible',
+    '{name} al {pct}: appena percettibile',
+  ],
+  'studio.tip.base': [
+    '{name} ne domine plus : l’accord change de caractère',
+    '{name} no longer leads: the blend changes character',
+    '{name} dominiert nicht mehr: die Mischung ändert ihren Charakter',
+    '{name} ya no domina: la mezcla cambia de carácter',
+    '{name} non domina più: la miscela cambia carattere',
+  ],
+  'studio.apply': ['Appliquer', 'Apply', 'Anwenden', 'Aplicar', 'Applica'],
+  'studio.back': [
+    'Retour à l’orbite',
+    'Back to the orbit',
+    'Zurück zum Orbit',
+    'Volver a la órbita',
+    'Torna all’orbita',
+  ],
+  'studio.go': [
+    'Valider ce dosage',
+    'Confirm this blend',
+    'Diese Dosierung bestätigen',
+    'Validar esta dosificación',
+    'Conferma questo dosaggio',
+  ],
+  'studio.how': [
+    'Comment c’est calculé',
+    'How it’s calculated',
+    'So wird gerechnet',
+    'Cómo se calcula',
+    'Come viene calcolato',
+  ],
+  'studio.method': [
+    'Harmonie : accords recommandés en boisson (classique, fraîcheur, gourmand, tendance), associations déjà présentes au catalogue et affinités de familles, pondérés par la répartition. Dosage et prix : moyennes des références de démonstration qui contiennent ces notes, pour l’application choisie, +3 % d’assemblage par note au-delà de deux. Un aromaticien Givaudan confirme la formule.',
+    'Harmony: recommended beverage pairings (classic, freshness, indulgent, trending), pairings already in the catalogue and family affinities, weighted by the split. Dosage and price: averages of the demo flavours containing these notes, for the chosen application, +3% blending per note beyond two. A Givaudan flavourist confirms the formula.',
+    'Harmonie: empfohlene Getränke-Kombinationen (klassisch, Frische, genussvoll, Trend), bereits im Katalog kombinierte Noten und Familienaffinitäten, gewichtet nach der Verteilung. Dosierung und Preis: Mittelwerte der Demo-Aromen mit diesen Noten für die gewählte Anwendung, +3 % Mischaufwand je Note über zwei. Ein Givaudan-Flavorist bestätigt die Rezeptur.',
+    'Armonía: combinaciones recomendadas para bebidas (clásica, frescor, golosa, tendencia), combinaciones ya presentes en el catálogo y afinidades de familia, ponderadas por el reparto. Dosis y precio: medias de los aromas de demostración que contienen estas notas, para la aplicación elegida, +3 % de mezcla por nota más allá de dos. Un aromista de Givaudan confirma la fórmula.',
+    'Armonia: abbinamenti consigliati per bevande (classico, freschezza, goloso, tendenza), abbinamenti già presenti a catalogo e affinità di famiglia, ponderati per la ripartizione. Dosaggio e prezzo: medie degli aromi dimostrativi che contengono queste note, per l’applicazione scelta, +3% di miscelazione per ogni nota oltre la seconda. Un aromatiere Givaudan conferma la formula.',
+  ],
+  'studio.live': [
+    'Harmonie {h} sur 100 · dosage {d} · {p}',
+    'Harmony {h} out of 100 · dosage {d} · {p}',
+    'Harmonie {h} von 100 · Dosierung {d} · {p}',
+    'Armonía {h} sobre 100 · dosis {d} · {p}',
+    'Armonia {h} su 100 · dosaggio {d} · {p}',
+  ],
+  'split.req': [
+    'Répartition souhaitée (indicative) : {list}',
+    'Preferred split (indicative): {list}',
+    'Gewünschte Verteilung (Richtwert): {list}',
+    'Reparto deseado (indicativo): {list}',
+    'Ripartizione desiderata (indicativa): {list}',
+  ],
+  'split.tip': [
+    'Répartition réglée dans le studio d’accord, jointe à votre demande (indicative)',
+    'Split set in the blend studio, attached to your request (indicative)',
+    'Im Mischstudio eingestellte Verteilung, Ihrer Anfrage beigefügt (Richtwert)',
+    'Reparto ajustado en el estudio de mezcla, adjunto a su solicitud (indicativo)',
+    'Ripartizione impostata nello studio della miscela, allegata alla Sua richiesta (indicativa)',
+  ],
+  'side.close': [
+    'Masquer le menu',
+    'Hide the menu',
+    'Menü ausblenden',
+    'Ocultar el menú',
+    'Nascondi il menu',
+  ],
+  'side.open': [
+    'Afficher le menu',
+    'Show the menu',
+    'Menü einblenden',
+    'Mostrar el menú',
+    'Mostra il menu',
+  ],
   'scent.label': [
     'Échantillon {name}',
     '{name} sample',
@@ -3964,7 +5014,7 @@ var state = {
   view: 'home',
   lastStep: 0, // previous stepper position, so progress animates from it
   draft: null, // the request being composed (text, engine state, project, picks)
-  listTab: 'samples',
+  listTab: 'active',
   requestId: null,
   orderId: null,
   orderForm: null,
@@ -3973,8 +5023,20 @@ var state = {
   seed: null, // text handed to the next composer (Ajuster, Inspirations, edit)
 };
 
+/* V5 — demo account: Julien can sign out (his history disappears from the client view) and sign back in */
+var GUEST_KEY = 'nota.v5.guest';
+function isGuest() {
+  return guestSince > 0;
+}
 function account() {
-  return Store.account || {};
+  return isGuest() ? {} : Store.account || {};
+}
+function sinceGuest(list) {
+  if (!isGuest()) return list;
+  return list.filter(function (x) {
+    var c = asDate(createdAt(x));
+    return c && c.getTime() >= guestSince;
+  });
 }
 function contact() {
   return account().contact || {};
@@ -3986,7 +5048,13 @@ function refById(id) {
   return (
     (E.CATALOG || []).find(function (r) {
       return r.id === id;
-    }) || null
+    }) ||
+    (id && typeof E.getRef === 'function'
+      ? safe(function () {
+          return E.getRef(id);
+        }, null)
+      : null) ||
+    null
   );
 }
 function label(slot, value) {
@@ -4239,17 +5307,17 @@ function syncStepper(step) {
 
 /* ───────────────────────── Requests / orders: read helpers ───────────────────────── */
 function requests() {
-  return (
+  return sinceGuest(
     safe(function () {
       return Store.requests();
-    }, []) || []
+    }, []) || [],
   );
 }
 function orders() {
-  return (
+  return sinceGuest(
     safe(function () {
       return Store.orders();
-    }, []) || []
+    }, []) || [],
   );
 }
 function reqById(id) {
@@ -4280,9 +5348,105 @@ function isExpert(r) {
 function itemRef(x) {
   return refById(x.refId) || x.ref || null;
 }
+/* V5 — every catalogue reference carries a signature name, like a flavour house would give it; the composition
+   (« fraise · basilic ») stays visible beside it */
+var SIGNATURE = {
+  'SYN-FR-101': 'Velours Rouge',
+  'SYN-FR-102': 'Rouge Vif',
+  'SYN-FR-103': 'Fraise Guimauve',
+  'SYN-FR-111': 'Framboise Rosée',
+  'SYN-FR-112': 'Fraise des bois',
+  'SYN-FR-113': 'Griotte Noire',
+  'SYN-AG-201': 'Zeste Lumière',
+  'SYN-AG-202': 'Orange Soleil',
+  'SYN-AG-203': 'Agrumes Éclat',
+  'SYN-AG-211': 'Citron de Sicile',
+  'SYN-AG-212': 'Yuzu Céleste',
+  'SYN-AG-213': 'Orange Pop',
+  'SYN-VA-301': 'Bourbon Doré',
+  'SYN-VA-302': 'Vanille Nuage',
+  'SYN-VA-303': 'Gousse Noire',
+  'SYN-VA-311': 'Crème Vanillée',
+  'SYN-VA-312': 'Lait de Vanille',
+  'SYN-VA-313': 'Vanille Fleurie',
+  'SYN-CH-401': 'Cacao Profond',
+  'SYN-CH-402': 'Chocolat Caresse',
+  'SYN-CH-403': 'Praline Noire',
+  'SYN-CH-411': 'Fève Pure',
+  'SYN-CH-412': 'Chocolat Velours',
+  'SYN-CH-413': 'Cacao Noisetier',
+  'SYN-TR-501': 'Soleil Tropical',
+  'SYN-TR-502': 'Paradis Coco',
+  'SYN-TR-503': 'Passion Ardente',
+  'SYN-TR-511': 'Mangue Dorée',
+  'SYN-TR-512': 'Litchi Impérial',
+  'SYN-TR-513': 'Punch des Îles',
+  'SYN-VE-601': 'Pomme Cristal',
+  'SYN-VE-602': 'Verger d’Été',
+  'SYN-VE-611': 'Pêche de Vigne',
+  'SYN-VE-612': 'Verger Sureau',
+  'SYN-VE-613': 'Pomme Perlée',
+  'SYN-CC-701': 'Arabica Noir',
+  'SYN-CC-702': 'Caramel Breton',
+  'SYN-CC-703': 'Ambre Caramel',
+  'SYN-CC-711': 'Latte Soyeux',
+  'SYN-CC-712': 'Toffee Ambré',
+  'SYN-CC-713': 'Cold Brew Nocturne',
+  'SYN-MP-801': 'Menthe Fraîcheur',
+  'SYN-MP-802': 'Menthe Polaire',
+  'SYN-MP-803': 'Verveine Sereine',
+  'SYN-MP-811': 'Jardin d’Herbes',
+  'SYN-MP-812': 'Hibiscus Rubis',
+  'SYN-MP-813': 'Givre Mentholé',
+  'SYN-FR-121': 'Fraise Botanique',
+  'SYN-FR-122': 'Fraise Velours',
+  'SYN-FR-123': 'Framboise Pétale',
+  'SYN-FR-124': 'Cassis Violine',
+  'SYN-FR-125': 'Fraise Printanière',
+  'SYN-AG-221': 'Éclat Gingembre',
+  'SYN-AG-222': 'Mojito Frais',
+  'SYN-AG-223': 'Yuzu Zen',
+  'SYN-VE-621': 'Pêche Jardin de Thé',
+  'SYN-VE-622': 'Pomme d’Automne',
+  'SYN-CC-721': 'Caramel Macchiato',
+  'SYN-CC-722': 'Noisette Barista',
+  'SYN-TR-522': 'Brise des Îles',
+  'SYN-TR-523': 'Mangue Épicée',
+  'SYN-VA-304': 'Vanille Plume',
+  'SYN-VA-305': 'Vanille de Madagascar',
+  'SYN-FR-104': 'Rouge Intense',
+  'SYN-FR-105': 'Rouge Aérien',
+};
+function sig(r) {
+  return (
+    (r && SIGNATURE[r.id]) ||
+    (r && r.accord && r.accordName ? r.accordName + ' · ' + r.name : '') ||
+    (r && r.name) ||
+    ''
+  );
+}
+function compo(r) {
+  var ids = (r && r.noteIds) || [];
+  var l = ids
+    .filter(function (id) {
+      return id !== 'fruits-rouges-melange' || ids.length === 1;
+    })
+    .map(function (id) {
+      var n = noteById(id);
+      return n ? n.label : '';
+    })
+    .filter(Boolean);
+  return l.length
+    ? l
+        .map(function (x, i) {
+          return i ? x.toLowerCase() : x;
+        })
+        .join(' · ')
+    : (r && r.name) || '';
+}
 function itemName(x) {
   var r = itemRef(x);
-  if (r) return r.name;
+  if (r) return sig(r);
   return isExpert(x)
     ? laneLabels('expert').name
     : (lang() === 'fr' && x.title) || t('item.request');
@@ -4506,6 +5670,15 @@ function noteFlavour(n) {
 /* The colour / glyph that stands for a catalogue reference: its main note, else its family, else its liquid. */
 function flavourOfRef(ref) {
   if (!ref) return { color: '#929C00', ink: '#0B1215', icon: 'drop' };
+  if (ref.accord && ref.members) {
+    var c0 = ref.members[0].color;
+    return {
+      color: c0,
+      ink: contrastInk(c0),
+      icon: ref.noteIds[0] || 'drop',
+      members: ref.members,
+    };
+  }
   var ids = ref.noteIds || [];
   for (var i = 0; i < ids.length; i++) {
     var n = noteById(ids[i]);
@@ -4527,6 +5700,21 @@ function colourOfValue(slot, value) {
 /* swatch: the note illustration on its soft surface (V4), the V3 colour + glyph tile as fallback */
 function sw(f, cls, artId) {
   f = f || {};
+  // V6.4 — a scent accord shows its scents' colours side by side, never one fruit
+  if (f.members)
+    return (
+      '<span class="c-sw c-sw--acc' +
+      (cls ? ' ' + cls : '') +
+      '" aria-hidden="true">' +
+      f.members
+        .map(function (m) {
+          return (
+            '<i style="background:' + esc(m.color) + ';flex:' + m.pct + '"></i>'
+          );
+        })
+        .join('') +
+      '</span>'
+    );
   var id = artId || f.art;
   if (id && window.NotaArt && typeof window.NotaArt.svg === 'function') {
     return (
@@ -4874,6 +6062,7 @@ export {
   CHECK_SVG,
   E,
   FAMILY_FALLBACK,
+  GUEST_KEY,
   I18N,
   ICON,
   LANGS,
@@ -4897,6 +6086,7 @@ export {
   chipKind,
   colourOfValue,
   company,
+  compo,
   contact,
   contrastInk,
   createdAt,
@@ -4920,8 +6110,10 @@ export {
   i18nFn,
   ico,
   iconOf,
+  initials,
   isExpert,
   isFinal,
+  isGuest,
   itemName,
   itemNo,
   itemRef,
@@ -4933,6 +6125,7 @@ export {
   laneOf,
   lang,
   later,
+  li,
   loc,
   nIcon,
   newDraft,
@@ -4968,6 +6161,7 @@ export {
   safe,
   saveSession,
   setRegion,
+  sig,
   state,
   statusLabel,
   statusPill,
