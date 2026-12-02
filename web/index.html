@@ -4,18 +4,173 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#FAF9F6" />
-    <title>Givaudan · Commande d'arômes</title>
+    <title>Nota · Commande d’arômes</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <!-- Futura Now (police Givaudan) n'est pas libre : Jost est la plus proche! -->
+    <!-- Futura Now (police Givaudan) n'est pas libre : Jost est la plus proche -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
-    <div id="app"></div>
+    <!-- Coque de l'interface Nota (ADR 0005) : écrans client dans #c-screen, vue Givaudan dans #view-givaudan -->
+    <div id="app">
+      <a class="ui-sr c-skip" href="#client" data-act="skip" data-i18n="skip"
+        >Aller au contenu</a
+      >
+
+      <!-- Client application (Julien's view) -->
+      <div id="view-client" class="c-shell">
+        <aside
+          class="c-side"
+          aria-label="Navigation principale"
+          data-i18n-aria="side.aria"
+        >
+          <div class="c-side__in">
+            <button
+              type="button"
+              class="c-brand"
+              data-act="nav"
+              data-view="home"
+              aria-label="Nota, plateforme de commande d’arômes : retour à l’accueil"
+              data-i18n-aria="brand.aria"
+            >
+              <span class="c-brand__mark" aria-hidden="true"
+                ><i></i><i></i
+              ></span>
+              <span class="c-brand__txt">
+                <span class="c-brand__word">Nota</span>
+                <span class="c-brand__sub" data-i18n="brand.sub"
+                  >Plateforme de commande d’arômes</span
+                >
+              </span>
+            </button>
+
+            <nav class="c-nav" aria-label="Sections" data-i18n-aria="nav.aria">
+              <button
+                type="button"
+                class="c-nav__item"
+                data-act="nav"
+                data-view="home"
+                data-nav="home"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path
+                    d="M3.5 8.6 10 3.5l6.5 5.1v7.1a.8.8 0 0 1-.8.8h-3.4v-4.7H7.7v4.7H4.3a.8.8 0 0 1-.8-.8z"
+                  />
+                </svg>
+                <span data-i18n="nav.home">Accueil</span>
+              </button>
+              <button
+                type="button"
+                class="c-nav__item"
+                data-act="nav"
+                data-view="need"
+                data-nav="new"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12" />
+                </svg>
+                <span data-i18n="nav.new">Nouvelle demande</span>
+              </button>
+              <button
+                type="button"
+                class="c-nav__item"
+                data-act="nav"
+                data-view="list"
+                data-nav="list"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path
+                    d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9M3.6 5.5h.8M3.6 10h.8M3.6 14.5h.8"
+                  />
+                </svg>
+                <span data-i18n="nav.list">Mes demandes</span>
+              </button>
+            </nav>
+
+            <div class="c-side__foot">
+              <a class="c-backstage" href="#givaudan" data-backstage>
+                <span class="c-backstage__k" data-i18n="backstage.k"
+                  >Coulisses</span
+                >
+                <span class="c-backstage__v" data-i18n="backstage.v"
+                  >Vue Givaudan</span
+                >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M7 13l6-6M8 7h5v5" />
+                </svg>
+              </a>
+              <button
+                type="button"
+                class="c-region"
+                data-act="region"
+                data-region-btn
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-label="Pays et langue : France, Français. Modifier"
+              >
+                <svg
+                  class="c-region__globe"
+                  viewBox="0 0 20 20"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M10 17.2a7.2 7.2 0 1 0 0-14.4 7.2 7.2 0 0 0 0 14.4zM2.8 10h14.4M10 2.8c1.9 2 2.9 4.4 2.9 7.2s-1 5.2-2.9 7.2c-1.9-2-2.9-4.4-2.9-7.2s1-5.2 2.9-7.2z"
+                  />
+                </svg>
+                <span class="c-region__txt"
+                  ><span data-region-country>France</span
+                  ><span class="c-region__sep" aria-hidden="true">·</span
+                  ><span class="c-region__lang" data-region-lang
+                    >Français</span
+                  ></span
+                >
+                <span class="c-region__code" data-region-code aria-hidden="true"
+                  >FR</span
+                >
+                <svg
+                  class="c-region__chev"
+                  viewBox="0 0 20 20"
+                  aria-hidden="true"
+                >
+                  <path d="M6.5 8 10 4.5 13.5 8M6.5 12l3.5 3.5 3.5-3.5" />
+                </svg>
+              </button>
+              <div class="c-user">
+                <span class="c-user__avatar" aria-hidden="true">J</span>
+                <span class="c-user__txt">
+                  <strong data-user-name>Julien Martin</strong>
+                  <span data-user-company>PME Boissons</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <div class="c-main">
+          <div class="c-topbar">
+            <span class="ui-proto-tag" data-i18n="proto"
+              >Prototype étudiant · Givaudan AI Challenge 2026 · données
+              fictives</span
+            >
+          </div>
+          <main
+            id="c-screen"
+            class="c-screen m-vt-view"
+            tabindex="-1"
+            aria-live="off"
+          >
+            <p class="c-boot" role="status">Chargement du catalogue…</p>
+          </main>
+        </div>
+      </div>
+
+      <!-- Sales view (owned by src/sales.js) -->
+      <section id="view-givaudan" hidden></section>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 'Givaudan SmartOrder API'
-  description: "Spécification du contrat d'interface de la plateforme de commande intelligente B2B.\nRègle d'or : l'API ne calcule ni prix ni délai. Ils sont toujours confirmés par Givaudan.\nLe catalogue de démonstration est synthétique et sourcé (ia/data/SOURCES.md) ; l'intelligence vient du service IA (ia/, Qwen 2.5 + pgvector).\n"
+  description: "Spécification du contrat d'interface de la plateforme de commande intelligente B2B.\nRègle d'or : l'API ne calcule ni prix ni délai. Ils sont toujours confirmés par Givaudan.\nException proposée par l'ADR 0005 (à valider) : les routes /api/nota/* calculent par règles des prix et délais INDICATIFS sur le catalogue de démonstration fictif (nota_flavors) ; le modèle Qwen n'en calcule jamais.\nLe catalogue de démonstration est synthétique et sourcé (ia/data/SOURCES.md) ; l'intelligence vient du service IA (ia/, Qwen 2.5 + pgvector).\n"
   version: 1.1.0
 paths:
   /api/health:
@@ -409,6 +409,166 @@ paths:
           $ref: '#/components/responses/AiUnavailable'
         '503':
           $ref: '#/components/responses/AiUnavailable'
+  /api/nota/bootstrap:
+    get:
+      tags: [Nota]
+      summary: 'Catalogue (nota_flavors) et état du store, chargés par le front au démarrage'
+      responses:
+        '200':
+          description: 'Catalogue au format du moteur de règles, état et version'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/NotaSnapshot'
+                  - type: object
+                    required: [catalog]
+                    properties:
+                      catalog:
+                        type: array
+                        items: { type: object, additionalProperties: true }
+        '503':
+          $ref: '#/components/responses/NotaUnavailable'
+  /api/nota/state:
+    get:
+      tags: [Nota]
+      summary: 'État courant du store (demandes, commandes, réglages)'
+      responses:
+        '200':
+          description: 'État et version'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotaSnapshot'
+        '503':
+          $ref: '#/components/responses/NotaUnavailable'
+  /api/nota/understand:
+    post:
+      tags: [Nota]
+      summary: 'Qwen lit la demande libre ; les critères cités sont revérifiés par les règles'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+                lang:
+                  {
+                    type: string,
+                    example: 'fr',
+                    description: 'fr, en, de, es ou it',
+                  }
+      responses:
+        '200':
+          description: 'Critères du modèle, ou raison de leur absence (used: false). Jamais de repli silencieux.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ai]
+                properties:
+                  ai:
+                    $ref: '#/components/schemas/NotaAiCriteria'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/NotaUnavailable'
+  /api/nota/suggest:
+    post:
+      tags: [Nota]
+      summary: "« Autre… » : Qwen rapproche une saisie libre d'une valeur du critère"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot, text]
+              properties:
+                slot: { type: string, example: 'note' }
+                text:
+                  { type: string, maxLength: 200, example: 'fruit du dragon' }
+                lang: { type: string, example: 'fr' }
+      responses:
+        '200':
+          description: 'Valeur proposée (ou null), ou raison de son absence'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ai]
+                properties:
+                  ai:
+                    type: object
+                    required: [used]
+                    properties:
+                      used: { type: boolean }
+                      value: { type: string, nullable: true }
+                      confident: { type: boolean }
+                      model: { type: string }
+                      error: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/NotaUnavailable'
+  /api/nota/actions:
+    post:
+      tags: [Nota]
+      summary: 'Action du store (échantillon, expert, commande, avis, décision commerciale…), enregistrée en base'
+      description: 'Montants indicatifs, routage (commande directe ou accompagnée) et dates sont calculés ici par règles, jamais par le modèle.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, args]
+              properties:
+                action:
+                  type: string
+                  enum:
+                    [
+                      createSample,
+                      createExpert,
+                      setFeedback,
+                      advance,
+                      createOrder,
+                      salesDecision,
+                      setThreshold,
+                      assign,
+                    ]
+                args:
+                  type: array
+                  maxItems: 4
+                  items: {}
+                  example:
+                    [
+                      {
+                        refId: 'SYN-FR-101',
+                        qtyKg: 200,
+                        packKg: 25,
+                        address: '12 rue des Vergers, 69000 Lyon',
+                      },
+                    ]
+      responses:
+        '200':
+          description: 'Identifiant créé ou modifié, et nouvel état'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/NotaSnapshot'
+                  - type: object
+                    required: [id]
+                    properties:
+                      id: { type: string, nullable: true, example: 'C571' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/NotaUnavailable'
 components:
   responses:
     NotFound:
@@ -435,7 +595,50 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    NotaUnavailable:
+      description: 'Interface Nota indisponible (base non chargée)'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
+    NotaSnapshot:
+      type: object
+      required: [state, version]
+      properties:
+        state:
+          type: object
+          description: 'État exporté du store : account, settings, seq, requests[], orders[]'
+          additionalProperties: true
+        version: { type: integer }
+    NotaAiCriteria:
+      type: object
+      required: [used]
+      properties:
+        used: { type: boolean }
+        model: { type: string, example: 'qwen2.5:3b' }
+        elapsedMs: { type: integer }
+        slots:
+          type: object
+          additionalProperties: true
+          example:
+            {
+              product: 'boisson-energisante',
+              notes: ['framboise'],
+              natural: 'exige',
+            }
+        evidence:
+          type: object
+          additionalProperties: { type: string }
+          example: { product: 'energy drink', notes: 'raspberry' }
+        rejected: { type: array, items: { type: string } }
+        corrected:
+          {
+            type: array,
+            items: { type: string },
+            description: 'Critères corrigés par les règles',
+          }
+        error: { type: string }
     Error:
       type: object
       properties:
@@ -935,5 +1138,7 @@ components:
         type: integer
         minimum: 1
 tags:
+  - name: Nota
+    description: 'Interface Nota (ADR 0005)'
   - name: Questions
   - name: Assistant

@@ -14,6 +14,28 @@
 
 _Note : Assurez-vous que l'application Ollama tourne en arrière-plan sur votre machine physique._
 
+## Interface Nota (ADR 0005)
+
+Le front reprend à l'identique le prototype « Nota » : parcours client (accueil, besoin, précisions, propositions, échantillon, commande, suivi), vue commerciale « Vue Givaudan » (`#givaudan`), 5 langues. Derrière, c'est le modèle local qui lit les demandes.
+
+| Qui                 | Fait quoi                                                                                                                                                                        | Où                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Qwen 2.5 (Ollama)   | Lit la demande libre (5 langues) et la traduit en critères ; rapproche une saisie « Autre… » d'une valeur connue ; rédige la synthèse transmise à l'expert                       | `ia/nota.py` (`/nota/understand`, `/nota/suggest`, `/nota/synthesis`) |
+| Règles du prototype | Revérifient chaque critère du modèle, posent les questions, classent les références, calculent volumes, prix indicatifs, délais, routage commande directe / accompagnée, statuts | `api/src/nota/engine.js`, `store.js` (partagés par l'API et le front) |
+| PostgreSQL          | Catalogue de démonstration (65 fiches **fictives**, table `nota_flavors`), demandes, commandes, réglages                                                                         | `db/init/004-nota.sql`, `api/src/services/nota.service.ts`            |
+
+- Chaque critère proposé par Qwen doit citer les mots exacts de la demande, sinon il est écarté ; une note déduite (« limonade » → citron) est confirmée par une seconde lecture ; une saveur absente du catalogue (« whisky ») est gardée telle quelle et oriente vers l'expert.
+- Dans l'écran « Précisions », l'infobulle d'un critère indique « compris par qwen2.5:3b d'après « … » » quand il vient du modèle.
+- Si le modèle ne répond pas, la demande est lue par les règles seules et l'interface le dit (jamais de repli silencieux).
+- Les routes Express sont décrites dans `openapi.yaml` (tag `Nota`) et dans Swagger (`/api-docs`).
+- L'état de démonstration est écrit en base au premier démarrage de l'API. Pour revenir à cet état :
+
+  ```sh
+  psql postgres://app:app@db:5432/app -c "TRUNCATE nota_requests, nota_orders, nota_settings"
+  ```
+
+  puis redémarrez l'API.
+
 ## Tester SmartOrder
 
 1. Dans VS Code, choisissez **Dev Containers: Rebuild and Reopen in Container** pour démarrer les services Compose `db` et `api`.
@@ -32,7 +54,7 @@ _Note : Assurez-vous que l'application Ollama tourne en arrière-plan sur votre 
    npm run dev -w web
    ```
 
-   Ouvrez `http://localhost:5173`. Le proxy utilise `http://api:3000` dans Compose. Pour utiliser l'API du même conteneur que Vite, définissez `API_PROXY_TARGET=http://localhost:3000`. Le chat utilise l'API et Qwen par défaut; pour lancer explicitement la démonstration simulée, définissez `VITE_USE_MOCK=true`.
+   Ouvrez `http://localhost:5173`. Le proxy utilise `http://api:3000` dans Compose. Pour utiliser l'API du même conteneur que Vite, définissez `API_PROXY_TARGET=http://localhost:3000`. Le chat utilise l'API et Qwen.
 
 4. Le chat utilise Qwen pour comprendre le besoin et Nomic pour la recherche sémantique. Ollama doit être joignable depuis le conteneur API. Compose utilise `http://host.docker.internal:11434` par défaut; configurez Ollama sur l'hôte pour accepter les connexions depuis le conteneur, en limitant l'accès réseau à votre environnement de développement. Téléchargez les modèles requis là où Ollama tourne :
 
@@ -74,7 +96,7 @@ L'assistant conversationnel s'appuie sur un service FastAPI (RAG) : il extrait l
    npm run dev
    ```
 
-   Swagger du service IA : `http://localhost:8000/docs`. Pour revenir aux données simulées du front : `VITE_USE_MOCK=true`.
+   Swagger du service IA : `http://localhost:8000/docs`.
 
 4. Vérifier les 3 cas de démonstration (24 contrôles, à lancer avant chaque présentation) — voir `docs/demo/presentation.md` :
 

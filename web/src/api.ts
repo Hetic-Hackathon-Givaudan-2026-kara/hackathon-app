@@ -1,151 +1,137 @@
-// Appels à l'API Express (contrat : openapi.yaml). Le proxy Vite envoie /api vers le port 3000.
+// Appels à l'API Express (contrat : openapi.yaml, tag Nota). Le proxy Vite envoie /api vers le port 3000.
 
-export type QuestionKey = 'family' | 'format' | 'natural' | 'application';
-
-export type Criteria = {
-  family?: string;
-  format?: 'poudre' | 'liquide';
-  natural?: boolean;
-  application?: string;
-  notes: string[];
-  custom: boolean;
-  skipped: QuestionKey[];
+export type StoreSnapshot = {
+  account: unknown;
+  requests: { id: string }[];
+  orders: { id: string }[];
+  [key: string]: unknown;
 };
 
-export type Question = {
-  key: QuestionKey;
-  label: string;
-  hint: string;
-  options: { value: string; label: string; detail?: string }[];
+export type Bootstrap = {
+  catalog: Record<string, unknown>[];
+  state: StoreSnapshot;
+  version: number;
 };
 
-export type Analysis = {
-  criteria: Criteria;
-  precision: number;
-  question: Question | null;
-  progress: { remaining: number; total: number };
-};
+export type AiCriteria =
+  | {
+      used: true;
+      model: string;
+      elapsedMs: number;
+      slots: Record<string, unknown>;
+      evidence: Record<string, string>;
+      rejected: string[];
+      corrected: string[];
+    }
+  | { used: false; error: string };
 
-export type Flavor = {
-  id: number;
-  code: string;
-  name: string;
-  family: string;
-  notes: string[];
-  is_natural: boolean;
-  formats: string[];
-  applications: string[];
-  strengths: string[];
-  packagings: string[];
-  description: string;
-  source: string;
-};
+export type AiSuggestion =
+  | { used: true; value: string | null; confident: boolean; model: string }
+  | { used: false; error: string };
 
-export type Proposal = {
-  flavor: Flavor;
-  score: number;
-  reasons: string[];
-  best: boolean;
-};
+export const ACTIONS = [
+  'createSample',
+  'createExpert',
+  'setFeedback',
+  'advance',
+  'createOrder',
+  'salesDecision',
+  'setThreshold',
+  'assign',
+] as const;
+export type Action = (typeof ACTIONS)[number];
 
-export type Search = {
-  criteria: Criteria;
-  references: Proposal[];
-  expert: boolean;
-  scanned: number;
-  summary: { need: string; product: string; constraints: string };
-};
-
-export type StatusEvent = { status: string; created_at: string };
-
-export type RequestRow = {
-  id: number;
-  kind: 'sample' | 'expert';
-  need: string;
-  criteria: Criteria;
-  flavor_id: number | null;
-  flavor_code: string | null;
-  flavor_name: string | null;
-  address: string | null;
-  status: string;
-  feedback: string[] | null;
-  created_at: string;
-  events: StatusEvent[] | null;
-};
-
-export type OrderRow = {
-  id: number;
-  request_id: number | null;
-  flavor_id: number;
-  flavor_code: string;
-  flavor_name: string;
-  quantity_kg: string;
-  packaging: string;
-  address: string;
-  internal_ref: string | null;
-  status: string;
-  created_at: string;
-  events: StatusEvent[] | null;
-};
-
-export type Client = {
-  id: number;
-  name: string;
-  company: string;
-  email: string;
-  address: string;
-};
-
-async function call<T>(
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<T> {
+async function request<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json().catch(() => ({}));
+  const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(data.error ?? `Erreur ${response.status}`);
+    const error =
+      data && typeof data === 'object' && 'error' in data
+        ? String(data.error)
+        : `Erreur ${response.status}`;
+    throw new Error(error);
   }
   return data as T;
 }
 
-export const api = {
-  client: () => call<Client>('GET', '/client'),
-  analyze: (body: {
-    text?: string;
-    criteria?: Criteria;
-    answer?: { key: QuestionKey; value: string | null };
-  }) => call<Analysis>('POST', '/assistant/analyze', body),
-  search: (query: string, criteria?: Criteria) =>
-    call<Search>('POST', '/catalog/search', { query, criteria }),
-  flavor: (code: string) =>
-    call<Flavor>('GET', `/catalog/${encodeURIComponent(code)}`),
-  requests: () => call<RequestRow[]>('GET', '/requests'),
-  request: (id: number) => call<RequestRow>('GET', `/requests/${id}`),
-  createRequest: (body: {
-    kind: 'sample' | 'expert';
-    need: string;
-    flavorId?: number;
-    criteria?: Criteria;
-    address?: string;
-  }) => call<RequestRow>('POST', '/requests', body),
-  feedback: (id: number, feedback: string[]) =>
-    call<RequestRow>('PATCH', `/requests/${id}`, { feedback }),
-  advanceRequest: (id: number) =>
-    call<RequestRow>('POST', `/requests/${id}/advance`),
-  orders: () => call<OrderRow[]>('GET', '/orders'),
-  order: (id: number) => call<OrderRow>('GET', `/orders/${id}`),
-  createOrder: (body: {
-    flavorId: number;
-    requestId?: number;
-    quantityKg: number;
-    packaging: string;
-    address: string;
-    internalRef?: string;
-  }) => call<OrderRow>('POST', '/orders', body),
-  advanceOrder: (id: number) => call<OrderRow>('POST', `/orders/${id}/advance`),
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export const getBootstrap = () => request<Bootstrap>('/nota/bootstrap');
+
+export const getState = () =>
+  request<{ state: StoreSnapshot; version: number }>('/nota/state');
+
+export const runAction = (action: Action, args: unknown[]) =>
+  request<{ id: string | null; state: StoreSnapshot; version: number }>(
+    '/nota/actions',
+    { action, args },
+  );
+
+/* ADR 0005 — client du modèle (Qwen via l'API), exposé à l'interface sous window.NotaAI.
+   Une même demande n'est lue qu'une fois ; un échec est gardé 20 s puis la lecture est retentée. */
+const FAILURE_TTL = 20_000;
+const readings = new Map<string, { result: AiCriteria; at: number }>();
+const pending = new Map<string, Promise<AiCriteria>>();
+let modelName = 'Qwen';
+
+function peek(text: string): AiCriteria | null {
+  const hit = readings.get(text.trim());
+  if (!hit) return null;
+  if (!hit.result.used && Date.now() - hit.at > FAILURE_TTL) {
+    readings.delete(text.trim());
+    return null;
+  }
+  return hit.result;
+}
+
+function understand(text: string, lang: string): Promise<AiCriteria> {
+  const key = text.trim();
+  const known = peek(key);
+  if (known) return Promise.resolve(known);
+  const running = pending.get(key);
+  if (running) return running;
+  const call = request<{ ai: AiCriteria }>('/nota/understand', {
+    text: key,
+    lang,
+  })
+    .then((data) => data.ai)
+    .catch((error: unknown): AiCriteria => ({
+      used: false,
+      error: message(error),
+    }))
+    .then((result) => {
+      if (result.used) modelName = result.model;
+      else console.warn('Lecture par le modèle impossible :', result.error);
+      readings.set(key, { result, at: Date.now() });
+      pending.delete(key);
+      return result;
+    });
+  pending.set(key, call);
+  return call;
+}
+
+function suggest(
+  slot: string,
+  text: string,
+  lang: string,
+): Promise<AiSuggestion> {
+  return request<{ ai: AiSuggestion }>('/nota/suggest', { slot, text, lang })
+    .then((data) => {
+      if (data.ai.used) modelName = data.ai.model;
+      return data.ai;
+    })
+    .catch((error: unknown) => ({ used: false, error: message(error) }));
+}
+
+export const notaAI = {
+  model: () => modelName,
+  peek,
+  understand,
+  suggest,
 };

@@ -35,6 +35,9 @@ services:
       - '3000:3000'
     environment:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      # Le service IA (ia/) tourne dans le conteneur dev : localhost ne le joint pas d'ici.
+      # Cette valeur l'emporte sur celle d'api/.env (process.loadEnvFile ne l'écrase pas).
+      DATA_AI_URL: ${COMPOSE_DATA_AI_URL:-http://dev:8000}
     extra_hosts:
       - host.docker.internal:host-gateway
     depends_on:

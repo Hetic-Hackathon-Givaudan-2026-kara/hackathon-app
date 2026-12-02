@@ -1,137 +1,123 @@
-// Plateforme de commande d'arômes Givaudan : coque de l'application et routage par ancre (#/…)
+// Interface Nota (ADR 0005) : démarrage du front.
+// 1. Le catalogue et l'état viennent de l'API (PostgreSQL) ; 2. le moteur de règles et le store, partagés avec
+// l'API (api/src/nota), sont chargés sur ce catalogue ; 3. chaque action du store est rejouée par l'API, qui
+// fait foi ; 4. les écrans du prototype (web/src/nota) s'affichent. Qwen est joint via window.NotaAI (api.ts).
 import './styles.css';
-import { logo } from './logo';
-import { clearDraft, errorBox, go, icon, loading } from './ui';
-import { dictation, proposals, refine } from './views/flow';
-import { expert, order, sample } from './views/forms';
-import { home } from './views/home';
-import { history, orderTracking, requestTracking } from './views/tracking';
+import {
+  ACTIONS,
+  getBootstrap,
+  getState,
+  notaAI,
+  runAction,
+  type StoreSnapshot,
+} from './api';
 
-type Nav = 'home' | 'new' | 'history';
-type View = (
-  root: HTMLElement,
-  match: string[],
-  params: URLSearchParams,
-) => unknown;
+type Store = {
+  exportState(): StoreSnapshot;
+  importState(snapshot: StoreSnapshot): boolean;
+  [action: string]: unknown;
+};
 
-// Chaque écran : son motif d'URL, son entrée de navigation, et s'il fait partie du parcours de demande
-const ROUTES: { pattern: RegExp; view: View; nav: Nav; flow?: boolean }[] = [
-  { pattern: /^\/$/, view: (root) => home(root), nav: 'home' },
-  {
-    pattern: /^\/dictee$/,
-    view: (root, _m, p) => dictation(root, p),
-    nav: 'new',
-    flow: true,
-  },
-  {
-    pattern: /^\/affiner$/,
-    view: (root) => refine(root),
-    nav: 'new',
-    flow: true,
-  },
-  {
-    pattern: /^\/propositions$/,
-    view: (root) => proposals(root),
-    nav: 'new',
-    flow: true,
-  },
-  {
-    pattern: /^\/echantillon\/([^/]+)$/,
-    view: (root, m) => sample(root, decodeURIComponent(m[1])),
-    nav: 'new',
-    flow: true,
-  },
-  {
-    pattern: /^\/expert$/,
-    view: (root) => expert(root),
-    nav: 'new',
-    flow: true,
-  },
-  {
-    pattern: /^\/commande\/([^/]+)$/,
-    view: (root, m, p) => order(root, decodeURIComponent(m[1]), p),
-    nav: 'history',
-  },
-  {
-    pattern: /^\/suivi\/demande\/(\d+)$/,
-    view: (root, m) => requestTracking(root, Number(m[1])),
-    nav: 'history',
-  },
-  {
-    pattern: /^\/suivi\/commande\/(\d+)$/,
-    view: (root, m) => orderTracking(root, Number(m[1])),
-    nav: 'history',
-  },
-  {
-    pattern: /^\/demandes$/,
-    view: (root, _m, p) => history(root, p),
-    nav: 'history',
-  },
-];
-
-const NAV: { key: Nav; href: string; label: string; icon: string }[] = [
-  { key: 'home', href: '#/', label: 'Accueil', icon: 'home' },
-  { key: 'new', href: '#/dictee', label: 'Nouvelle demande', icon: 'plus' },
-  { key: 'history', href: '#/demandes', label: 'Mes demandes', icon: 'list' },
-];
-
-const app = document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML = `
-  <a class="skip" href="#view">Aller au contenu</a>
-  <aside class="sidebar">
-    <a class="brand" href="#/" aria-label="Accueil Givaudan">${logo()}</a>
-    <p class="brand-sub">Commande d’arômes</p>
-    <nav aria-label="Navigation principale">
-      ${NAV.map((n) => `<a class="nav-link" data-nav="${n.key}" href="${n.href}">${icon(n.icon)}<span>${n.label}</span></a>`).join('')}
-    </nav>
-    <div class="sidebar-foot">
-      <span class="avatar">J</span>
-      <div><strong>Julien</strong><small>PME Boissons</small></div>
-    </div>
-  </aside>
-  <header class="topbar">
-    <a class="brand" href="#/" aria-label="Accueil Givaudan">${logo()}</a>
-    <span class="avatar">J</span>
-  </header>
-  <main id="view" tabindex="-1"></main>
-  <nav class="bottom-nav" aria-label="Navigation">
-    ${NAV.map((n) => `<a data-nav="${n.key}" href="${n.href}">${icon(n.icon, 22)}<span>${n.label}</span></a>`).join('')}
-  </nav>`;
-
-const view = document.querySelector<HTMLElement>('#view')!;
-
-// « Nouvelle demande » repart toujours d'une page blanche
-app.querySelectorAll<HTMLAnchorElement>('[data-nav="new"]').forEach((a) =>
-  a.addEventListener('click', (event) => {
-    event.preventDefault();
-    clearDraft();
-    if (location.hash === '#/dictee') void render();
-    else go('#/dictee');
-  }),
-);
-
-async function render() {
-  const [path, query = ''] = (location.hash.slice(1) || '/').split('?');
-  const params = new URLSearchParams(query);
-  const route = ROUTES.find((r) => r.pattern.test(path));
-  if (!route) {
-    go('#/');
-    return;
+declare global {
+  interface Window {
+    NotaCatalogSource?: unknown;
+    NotaAI?: typeof notaAI;
+    NotaStore?: Store;
   }
-  document.body.classList.toggle('in-flow', Boolean(route.flow));
-  app.querySelectorAll<HTMLElement>('[data-nav]').forEach((a) => {
-    if (a.dataset.nav === route.nav) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
-  view.innerHTML = loading();
-  try {
-    await route.view(view, route.pattern.exec(path) ?? [], params);
-  } catch (error) {
-    view.innerHTML = `<section class="flow narrow">${errorBox(error)}<a class="btn btn-secondary" href="#/">Revenir à l’accueil</a></section>`;
-  }
-  window.scrollTo({ top: 0 });
-  view.focus({ preventScroll: true });
 }
 
-window.addEventListener('hashchange', () => void render());
-void render();
+const POLL_MS = 10_000;
+const screen = document.querySelector<HTMLElement>('#c-screen');
+
+function showError(text: string): void {
+  let banner = document.querySelector<HTMLElement>('.c-boot-banner');
+  if (!banner) {
+    banner = document.createElement('p');
+    banner.className = 'c-boot is-error c-boot-banner';
+    banner.setAttribute('role', 'alert');
+    document.body.prepend(banner);
+  }
+  banner.textContent = text;
+}
+
+/* L'interface applique l'action tout de suite (même code que l'API), puis l'API l'enregistre et renvoie
+   l'état qui fait foi. En cas de refus, l'état du serveur remplace la modification locale. */
+function syncStore(store: Store): void {
+  let lastState = JSON.stringify(store.exportState());
+  let inFlight = 0;
+  const adopt = (state: StoreSnapshot) => {
+    const json = JSON.stringify(state);
+    if (json === lastState) return;
+    lastState = json;
+    store.importState(state);
+  };
+  for (const action of ACTIONS) {
+    const local = store[action];
+    if (typeof local !== 'function') continue;
+    store[action] = (...args: unknown[]) => {
+      const result: unknown = local(...args);
+      inFlight++;
+      runAction(action, args)
+        .then(({ id, state }) => {
+          const localId =
+            result && typeof result === 'object' && 'id' in result
+              ? String(result.id)
+              : null;
+          if (localId && id && localId !== id) {
+            console.warn(`Identifiant ${localId} renuméroté ${id} par l'API.`);
+          }
+          adopt(state);
+        })
+        .catch((error: unknown) => {
+          showError(
+            `Enregistrement impossible : ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return getState().then(({ state }) => adopt(state));
+        })
+        .catch(() => undefined)
+        .finally(() => inFlight--);
+      return result;
+    };
+  }
+  // Les autres onglets (vue Givaudan, autre client) : l'état est relu régulièrement
+  window.setInterval(() => {
+    if (document.hidden || inFlight) return;
+    getState()
+      .then(({ state }) => {
+        if (!inFlight) adopt(state);
+      })
+      .catch(() => undefined);
+  }, POLL_MS);
+}
+
+async function boot(): Promise<void> {
+  const data = await getBootstrap();
+  window.NotaCatalogSource = data.catalog;
+  window.NotaAI = notaAI;
+  // Ordre imposé : chaque module lit le précédent sur window
+  await import('../../api/src/nota/i18n.js');
+  await import('../../api/src/nota/engine.js');
+  await import('../../api/src/nota/store.js');
+  const store = window.NotaStore;
+  if (!store || !store.importState(data.state)) {
+    throw new Error('état des demandes illisible');
+  }
+  syncStore(store);
+  await import('./nota/icons.js');
+  await import('./nota/art.js');
+  await import('./nota/motion.js');
+  await import('./nota/sales.js');
+  await import('./app.js');
+}
+
+boot().catch((error: unknown) => {
+  const text = `L’interface ne peut pas démarrer : ${error instanceof Error ? error.message : String(error)}. Vérifiez que l’API répond (curl -s localhost:3000/api/health).`;
+  if (screen) {
+    screen.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'c-boot is-error';
+    p.setAttribute('role', 'alert');
+    p.textContent = text;
+    screen.append(p);
+  } else showError(text);
+});

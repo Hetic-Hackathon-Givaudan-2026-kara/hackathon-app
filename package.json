@@ -19,7 +19,8 @@
     "ia:dev": "cd ia && WATCHFILES_FORCE_POLLING=true .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --reload",
     "ia:eval": "cd ia && .venv/bin/python evaluate.py",
     "demo:check": "cd ia && .venv/bin/python demo.py",
-    "prepare": "husky"
+    "prepare": "husky",
+    "nota:eval": "tsx scripts/eval-nota.ts"
   },
   "lint-staged": {
     "*.{ts,js,mjs}": [
