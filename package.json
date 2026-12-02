@@ -23,7 +23,8 @@
     "ia:eval": "cd ia && .venv/bin/python evaluate.py",
     "demo:check": "cd ia && .venv/bin/python demo.py",
     "prepare": "husky",
-    "nota:eval": "tsx scripts/eval-nota.ts"
+    "nota:eval": "tsx scripts/eval-nota.ts",
+    "nota:accords": "tsx scripts/nota-export-accords.ts"
   },
   "lint-staged": {
     "*.{ts,js,mjs}": [

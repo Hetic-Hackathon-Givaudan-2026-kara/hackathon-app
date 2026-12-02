@@ -16,7 +16,10 @@ import { DataAiError, postDataAi } from './data-ai.service.js';
 // Mêmes chemins relatifs depuis api/src/services (tsx) et api/dist/services (node) :
 // les modules Nota restent en JavaScript dans api/src/nota, partagés avec le front.
 const NOTA_DIR = new URL('../../src/nota/', import.meta.url);
-const SCHEMA_FILE = new URL('../../../db/init/004-nota.sql', import.meta.url);
+// Schémas appliqués dans l'ordre à chaque démarrage (idempotents) : catalogue et état, puis accords de senteurs
+const SCHEMA_FILES = ['004-nota.sql', '005-accords.sql'].map(
+  (file) => new URL(`../../../db/init/${file}`, import.meta.url),
+);
 
 /** Actions du store que le front et la vue Givaudan peuvent demander. */
 export const ACTIONS = [
@@ -103,8 +106,8 @@ export class NotaService {
 
   /** Crée les tables si besoin, charge le catalogue de la base dans le moteur, puis l'état du store. */
   static async start(db: Pool): Promise<NotaService> {
-    if (existsSync(SCHEMA_FILE)) {
-      await db.query(await readFile(SCHEMA_FILE, 'utf8'));
+    for (const file of SCHEMA_FILES) {
+      if (existsSync(file)) await db.query(await readFile(file, 'utf8'));
     }
     const { rows } = await db.query<FlavorRow>(
       'SELECT * FROM nota_flavors ORDER BY position',
@@ -123,6 +126,9 @@ export class NotaService {
     scope.NotaCatalogSource = catalog;
     await import(new URL('i18n.js', NOTA_DIR).href);
     await import(new URL('engine.js', NOTA_DIR).href);
+    // Accords de senteurs : enregistrés dans le moteur avant le store, pour que les demandes et commandes
+    // portant sur un ACC-… se retrouvent à la relecture de la base
+    await import(new URL('accords.js', NOTA_DIR).href);
     await import(new URL('store.js', NOTA_DIR).href);
     scope.NotaEngine.setLang('fr');
     const service = new NotaService(

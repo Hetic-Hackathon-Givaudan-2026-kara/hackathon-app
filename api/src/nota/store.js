@@ -94,6 +94,7 @@
         repondue: 'Réponse envoyée',
         conditions: 'Conditions proposées',
         toApprove: 'À valider',
+        ruleDirect: 'Directe (nouvelle règle)',
         toPickUp: 'À reprendre',
       },
       expertTitle: 'Demande à un expert',
@@ -182,6 +183,7 @@
         repondue: 'Answered',
         conditions: 'Terms proposed',
         toApprove: 'To approve',
+        ruleDirect: 'Direct (new rule)',
         toPickUp: 'To pick up',
       },
       expertTitle: 'Expert request',
@@ -277,6 +279,7 @@
         repondue: 'Beantwortet',
         conditions: 'Konditionen angeboten',
         toApprove: 'Zur Freigabe',
+        ruleDirect: 'Direkt (neue Regel)',
         toPickUp: 'Zu übernehmen',
       },
       expertTitle: 'Expertenanfrage',
@@ -367,6 +370,7 @@
         repondue: 'Respondida',
         conditions: 'Condiciones propuestas',
         toApprove: 'Por aprobar',
+        ruleDirect: 'Directo (nueva regla)',
         toPickUp: 'Por atender',
       },
       expertTitle: 'Consulta a un experto',
@@ -459,6 +463,7 @@
         repondue: 'Risposta inviata',
         conditions: 'Condizioni proposte',
         toApprove: 'Da approvare',
+        ruleDirect: 'Diretto (nuova regola)',
         toPickUp: 'Da prendere in carico',
       },
       expertTitle: "Richiesta all'esperto",
@@ -2090,6 +2095,22 @@
    * The sales pipeline (Vue Givaudan): every non-archived order (any client) and every expert request, newest activity first.
    * lane 'directe' = confirmed with no human, 'accompagnee' = routed to a rep; expert requests are kind 'expert' (lane 'accompagnee').
    */
+  /* V6.5 — the sales view reads every order under the CURRENT approval threshold: the amount rule follows the slider
+     (orders move between « directes » and « accompagnées » as it moves); the other rules (pack, minimum, quantity)
+     stay as they were decided. Nothing is rewritten in the record. */
+  function laneUnderRule(o) {
+    var rules = (o.routing && o.routing.rules) || [];
+    var other = rules.some(function (r) {
+      return r !== 'montant-seuil' && r !== 'standard';
+    });
+    if (other) return 'accompagnee';
+    var amount = Number(
+      o.amountEur != null ? o.amountEur : o.routing && o.routing.amountEur,
+    );
+    if (!isFinite(amount))
+      return o.mode === 'review' ? 'accompagnee' : 'directe';
+    return amount >= db.settings.reviewThresholdEur ? 'accompagnee' : 'directe';
+  }
   function pipeline() {
     var ds = dossiers();
     if (cache.pipeline) return cache.pipeline;
@@ -2104,7 +2125,9 @@
       })
       .forEach(function (o) {
         var d = byRequest[o.requestId || o.id] || null;
-        var lane = o.mode === 'review' ? 'accompagnee' : 'directe';
+        var lane = laneUnderRule(o);
+        // V6.5 — a pending order that the current threshold now lets through shows as direct, without changing its record
+        var cleared = o.status === 'revue' && lane === 'directe';
         var conditions =
           o.decision &&
           o.decision.type === 'conditions' &&
@@ -2124,12 +2147,15 @@
               qtyKg: o.qtyKg,
               amountEur: o.amountEur,
               status: o.status,
-              statusLabel: conditions
-                ? ts('sales.conditions')
-                : salesStatus(o.status) || o.statusLabel,
+              statusLabel: cleared
+                ? ts('sales.ruleDirect')
+                : conditions
+                  ? ts('sales.conditions')
+                  : salesStatus(o.status) || o.statusLabel,
               clientStatusLabel: o.statusLabel,
-              needsAction: o.status === 'revue',
-              actionLabel: o.status === 'revue' ? ts('sales.toApprove') : null,
+              needsAction: o.status === 'revue' && !cleared,
+              actionLabel:
+                o.status === 'revue' && !cleared ? ts('sales.toApprove') : null,
               assignee: o.assignee || null,
               decision: o.decision
                 ? {

@@ -102,6 +102,7 @@ async function boot(): Promise<void> {
   // Ordre imposé : chaque module lit le précédent sur window
   await import('../../api/src/nota/i18n.js');
   await import('../../api/src/nota/engine.js');
+  await import('../../api/src/nota/accords.js');
   await import('../../api/src/nota/store.js');
   const store = window.NotaStore;
   if (!store || !store.importState(data.state)) {

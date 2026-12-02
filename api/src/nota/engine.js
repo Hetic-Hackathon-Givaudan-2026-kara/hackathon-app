@@ -3741,11 +3741,32 @@
     REF_BY_ID[r.id] = r;
   });
 
+  /* V6.4 — references outside the 65-reference catalogue (the scent variants and the scent accords of
+     src/accords.js) are resolved by registered sources, so orders, samples and the sales view treat them like any
+     catalogue reference. A source is a function id → reference | null. */
+  var REF_SOURCES = [];
+  function extRef(id) {
+    for (var i = 0; i < REF_SOURCES.length; i++) {
+      var r;
+      try {
+        r = REF_SOURCES[i](id);
+      } catch {
+        r = null;
+      }
+      if (r) return r;
+    }
+    return null;
+  }
+  function addRefSource(fn) {
+    if (typeof fn === 'function' && REF_SOURCES.indexOf(fn) < 0)
+      REF_SOURCES.push(fn);
+  }
   function getRef(idOrRef) {
     if (!idOrRef) return null;
-    if (typeof idOrRef === 'string') return REF_BY_ID[idOrRef] || null;
+    if (typeof idOrRef === 'string')
+      return REF_BY_ID[idOrRef] || extRef(idOrRef);
     if (typeof idOrRef === 'object' && idOrRef.id)
-      return REF_BY_ID[idOrRef.id] || null;
+      return REF_BY_ID[idOrRef.id] || extRef(idOrRef.id);
     return null;
   }
 
@@ -5514,11 +5535,17 @@
   var CUSTOM_FACTOR = 0.8;
 
   function noteLabelList(ids) {
-    var x = ids
-      .map(function (id, i) {
-        return i ? lc(NOTE_BY_ID[id].label) : NOTE_BY_ID[id].label;
-      })
-      .join(' ' + S('msg.word.and') + ' ');
+    var w = ids.map(function (id, i) {
+      return i ? lc(NOTE_BY_ID[id].label) : NOTE_BY_ID[id].label;
+    });
+    var x =
+      w.length > 2
+        ? w.slice(0, -1).join(', ') +
+          ' ' +
+          S('msg.word.and') +
+          ' ' +
+          w[w.length - 1]
+        : w.join(' ' + S('msg.word.and') + ' ');
     return LANG === 'es' ? x.replace(/ y (?=h?i(?![aeou]))/gi, ' e ') : x;
   }
 
@@ -5567,7 +5594,7 @@
     if (!complete && notes.length === 1 && mode !== 'accord')
       level = 'complete'; // defensive: one note is a taste
     var label = null;
-    if (notes.length >= 2) label = noteLabelList(notes.slice(0, 2));
+    if (notes.length >= 2) label = noteLabelList(notes.slice(0, 6));
     else if (notes.length === 1 && custom)
       label = T('msg.taste.withCustom', {
         note: NOTE_BY_ID[notes[0]].label,
@@ -6681,7 +6708,7 @@
       taste.notes = ['fruits-rouges-melange'];
     } else if (notes.length >= 2) {
       taste.mode = 'accord';
-      taste.notes = notes.slice(0, 2);
+      taste.notes = notes.slice(0, 4);
     } else if (notes.length === 1) {
       taste.mode = accordCue || custom ? 'accord' : 'unique';
       taste.notes = notes.slice();
@@ -10623,7 +10650,24 @@
     var prevLP = LP;
     LP = packOf(textLang) || LP_FR;
     try {
-      return analyzeWith(text, o, textLang);
+      // V5: « orangeet vanille », « fraiseand basil »: a conjunction glued to a note is split, offsets kept (same length)
+      var fixed = text.replace(
+        /([A-Za-zÀ-ÿ]{3,}?)(et|and|und|y)(?=[\s,.;!?]|$)/g,
+        function (m, w, c) {
+          return noteFromPhrase(w) && !noteFromPhrase(m)
+            ? w + new Array(c.length + 1).join(' ')
+            : m;
+        },
+      );
+      var res = analyzeWith(fixed, o, textLang);
+      if (
+        fixed !== text &&
+        res &&
+        typeof res === 'object' &&
+        res.text === fixed
+      )
+        res.text = text;
+      return res;
     } finally {
       LP = prevLP;
     }
@@ -11378,11 +11422,27 @@
   var CUSTOM_SLOTS = ['note', 'pairing', 'product', 'target'];
   function isValid(slot, value) {
     if (slot === 'tasteMode') return value === 'unique' || value === 'accord';
-    if (slot === 'note' || slot === 'pairing')
+    if (slot === 'note')
       return typeof value === 'string' && !!NOTE_BY_ID[value];
+    if (slot === 'pairing')
+      return (
+        typeof value === 'string' &&
+        pairIds(value).length > 0 &&
+        pairIds(value).length === String(value).split('+').length
+      );
     return own(VOCAB, slot) && VOCAB[slot].indexOf(value) !== -1;
   }
 
+  /** V5: a pairing answer may hold several notes, « basilic+menthe » — order kept, duplicates and unknown ids dropped. */
+  function pairIds(v) {
+    return uniq(
+      String(v || '')
+        .split('+')
+        .filter(function (id) {
+          return !!NOTE_BY_ID[id];
+        }),
+    ).slice(0, 6);
+  }
   /** Merges the analysed base with the answers (and the « Autre… » texts) into the current knowledge. */
   function mergeSlots(base, answers, custom) {
     var slots = clone(base);
@@ -11439,9 +11499,14 @@
       t.notes.length &&
       answers.pairing !== t.notes[0]
     ) {
-      t.notes = [t.notes[0], answers.pairing];
-      t.mode = 'accord';
-      delete t.custom;
+      var pids = pairIds(answers.pairing).filter(function (id) {
+        return id !== t.notes[0];
+      });
+      if (pids.length) {
+        t.notes = [t.notes[0]].concat(pids);
+        t.mode = 'accord';
+        delete t.custom;
+      }
     }
     if (custom.pairing && !own(answers, 'pairing') && t.notes.length) {
       t.notes = [t.notes[0]];
@@ -12164,9 +12229,9 @@
   function noteMatch(ref, taste) {
     if (!taste || !taste.notes || !taste.notes.length) return null;
     var hasBase = ref.noteIds.indexOf(taste.notes[0]) !== -1;
-    var hasPair = taste.notes[1]
-      ? ref.noteIds.indexOf(taste.notes[1]) !== -1
-      : false;
+    var hasPair = taste.notes.slice(1).some(function (id) {
+      return ref.noteIds.indexOf(id) !== -1;
+    });
     if (taste.notes.length >= 2)
       return hasBase && hasPair
         ? 'both'
@@ -12186,7 +12251,13 @@
       if (match === 'both')
         return {
           text: T('msg.understood.accord', {
-            taste: lc(noteLabelList(taste.notes.slice(0, 2))),
+            taste: lc(
+              noteLabelList(
+                taste.notes.filter(function (id, i) {
+                  return !i || ref.noteIds.indexOf(id) !== -1;
+                }),
+              ),
+            ),
           }),
           rule: 'note',
         };
@@ -12637,7 +12708,7 @@
         (taste.mode === 'accord' && taste.custom)
       ) {
         out.accord = {
-          notes: taste.notes.slice(0, 2),
+          notes: taste.notes.slice(0, 6),
           label: taste.label,
           complete: accordFound,
           expert: !accordFound,
@@ -24147,6 +24218,7 @@
     },
     // additions (never required by the contract, safe to ignore)
     getRef: getRef,
+    addRefSource: addRefSource,
     registryLine: registryLine,
     defaultProject: defaultProject,
     slotImpact: function (state, slot) {

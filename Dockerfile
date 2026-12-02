@@ -23,6 +23,7 @@ COPY --from=build /app/api/dist ./api/dist
 COPY --from=build /app/api/src/nota ./api/src/nota
 COPY --from=build /app/openapi.yaml ./openapi.yaml
 COPY --from=build /app/db/init/004-nota.sql ./db/init/004-nota.sql
+COPY --from=build /app/db/init/005-accords.sql ./db/init/005-accords.sql
 COPY --from=build /app/web/dist ./web/dist
 
 USER node
