@@ -1,9 +1,10 @@
 /* Styles de l'interface Nota (ADR 0005), dans l'ordre du prototype :
-   jetons et composants de base, animations, écrans client, vue Givaudan. */
+   jetons et composants de base, animations, écrans client, vue Givaudan, puis les écrans v2 (accords, studio…). */
 @import './nota/base.css';
 @import './nota/motion.css';
 @import './nota/client.css';
 @import './nota/sales.css';
+@import './nota/client-v2.css';
 
 /* Message affiché pendant le chargement du catalogue, ou si l'API ne répond pas */
 .c-boot {

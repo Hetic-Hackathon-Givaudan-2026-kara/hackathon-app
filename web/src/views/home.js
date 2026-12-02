@@ -1,7 +1,7 @@
 /* Nota — écran d'accueil : composeur, commandes à refaire, suivi, tendances. */
+
 import {
   $screen,
-  Art,
   E,
   I18N,
   Mo,
@@ -9,8 +9,6 @@ import {
   STR,
   T,
   ago,
-  artOfRef,
-  artSVG,
   asDate,
   company,
   contact,
@@ -18,12 +16,12 @@ import {
   day,
   dayLong,
   esc,
-  flavourOfRef,
   has,
   i18nFn,
   ico,
   isExpert,
   isFinal,
+  isGuest,
   itemName,
   itemNo,
   itemRef,
@@ -33,10 +31,8 @@ import {
   laneOf,
   lang,
   later,
-  nIcon,
   no,
   noteById,
-  noteStyle,
   orders,
   own,
   reduced,
@@ -49,7 +45,6 @@ import {
   statusLabel,
   statusPill,
   stepLabel,
-  sw,
   t,
   th,
   tl,
@@ -66,7 +61,7 @@ import {
   paintComposer,
   recentOrders,
   setComposerText,
-} from './flow.js';
+} from '../views/flow.js';
 
 /* ───────────────────────── Accueil — landing of the platform ───────────────────────── */
 var TRY = [
@@ -78,7 +73,7 @@ function againItems() {
   var seen = {},
     out = [];
   recentOrders(60).forEach(function (o) {
-    if (!o.refId || seen[o.refId]) return;
+    if (!o.refId || seen[o.refId] || !isFinal(o)) return;
     seen[o.refId] = 1;
     out.push(o);
   });
@@ -92,36 +87,19 @@ function againHTML() {
       tx('again.empty') +
       '</div>'
     );
-  var art = !!Art();
   return (
     '<div class="c-again">' +
     items
       .map(function (o) {
-        var ref = itemRef(o) || {},
-          f = flavourOfRef(ref);
+        var ref = itemRef(o) || {};
         return (
-          '<article class="c-acard' +
-          (art ? ' m-surface c-acard--art' : '') +
-          '" style="' +
-          (art
-            ? noteStyle(f.color)
-            : '--c:' + esc(f.color) + ';--k:' + esc(f.ink)) +
-          '"' +
-          (art ? '' : ' data-tilt') +
-          '>' +
-          (art
-            ? '<span class="m-surface__art c-acard__art" aria-hidden="true" data-sheen-depth>' +
-              artSVG(artOfRef(ref), 140, f.color) +
-              '</span>'
-            : '') +
-          '<div class="c-acard__top m-over">' +
-          (art
-            ? ''
-            : '<span class="c-acard__ico">' + nIcon(f.icon) + '</span>') +
-          '<span class="c-acard__ref">' +
-          esc(ref.id || '') +
+          '<article class="c-acard c-tk" style="' +
+          tintVars(ref) +
+          '">' +
+          '<div class="c-acard__top"><span class="c-acard__ref">' +
+          esc(ref.accord ? ref.accordName : ref.id || '') +
           '</span></div>' +
-          '<div class="c-acard__body m-over"><h3>' +
+          '<div class="c-acard__body"><h3>' +
           T(itemName(o)) +
           '</h3>' +
           '<p>' +
@@ -131,7 +109,7 @@ function againHTML() {
           ' · ' +
           T(statusLabel(o)) +
           '</p></div>' +
-          '<div class="c-acard__acts m-over">' +
+          '<div class="c-acard__acts">' +
           '<button type="button" class="c-acard__go" data-act="reorder" data-ref="' +
           esc(o.refId) +
           '" data-order="' +
@@ -216,8 +194,25 @@ function nextLine(it) {
     ? th('track.next', { label: stepLabel(x, nxt) })
     : T(statusLabel(x));
 }
-function trackHTML() {
-  var items = trackItems();
+/* V6.4 — cards carry no drawn icon: the flavour shows as a light tint of its colours */
+function tintVars(ref) {
+  if (!ref) return '--c1:#C9CFD2;--c2:#E4E7E8';
+  var cs = ref.members
+    ? ref.members.map(function (m) {
+        return m.color;
+      })
+    : (ref.noteIds || [])
+        .map(function (id) {
+          var n = noteById(id);
+          return n && n.color;
+        })
+        .filter(Boolean);
+  var c1 = cs[0] || ref.color || '#C9BEA8',
+    c2 = cs[1] || ref.color || c1;
+  return '--c1:' + esc(c1) + ';--c2:' + esc(c2);
+}
+function trackHTML(items) {
+  items = items || trackItems();
   if (!items.length)
     return (
       '<div class="ui-card ui-card--dashed c-empty">' +
@@ -231,10 +226,7 @@ function trackHTML() {
     items
       .map(function (it) {
         var x = it.x,
-          ref = itemRef(x),
-          f = ref
-            ? flavourOfRef(ref)
-            : { color: '#0B1215', ink: '#DAE15A', icon: 'user' };
+          ref = itemRef(x);
         var what =
           it.kind === 'order'
             ? laneOf(x).name + ' ' + no(itemNo(x)) + ' · ' + kg(x.qtyKg)
@@ -244,14 +236,14 @@ function trackHTML() {
               ' ' +
               no(itemNo(x));
         return (
-          '<button type="button" class="ui-card c-tcard" data-act="' +
+          '<button type="button" class="ui-card c-tcard c-tk" style="' +
+          tintVars(ref) +
+          '" data-act="' +
           (it.kind === 'order' ? 'open-order' : 'open-request') +
           '" data-id="' +
           esc(x.id) +
           '">' +
-          '<span class="c-tcard__h">' +
-          (ref ? sw(f, 'c-sw--sm', artOfRef(ref)) : sw(f, 'c-sw--sm')) +
-          '<span class="c-tcard__t"><strong>' +
+          '<span class="c-tcard__h"><span class="c-tcard__t"><strong>' +
           T(itemName(x)) +
           '</strong><span>' +
           esc(what) +
@@ -344,64 +336,35 @@ function localTrends() {
 }
 function trendCardHTML(it, i, scope) {
   var notes = (it.noteIds || [])
-    .map(function (id, k) {
-      return (
-        noteById(id) ||
-        (Art() &&
-        safe(function () {
-          return Art().has(id);
-        }, false)
-          ? { id: id, color: (it.colors || [])[k] || it.color }
-          : null)
-      );
+    .map(function (id) {
+      return noteById(id);
     })
     .filter(Boolean);
   var c1 = (notes[0] && notes[0].color) || it.color || '#C9BEA8',
-    c2 = (notes[1] && notes[1].color) || (it.colors || [])[1];
-  var art = !!Art();
-  var arts;
-  if (art) {
-    arts =
-      '<span class="m-surface__art c-trend__art" aria-hidden="true" data-sheen-depth>' +
-      artSVG(notes[0] ? notes[0].id : 'drop', 116, c1) +
-      '</span>' +
-      (notes[1]
-        ? '<span class="c-trend__art2" aria-hidden="true">' +
-          artSVG(notes[1].id, 64, c2) +
-          '</span>'
-        : '');
-  } else {
-    arts =
-      '<span class="c-trend__orbs" aria-hidden="true">' +
-      notes
-        .slice(0, 2)
-        .map(function (n) {
-          return '<i style="--c:' + esc(n.color) + '"></i>';
-        })
-        .join('') +
-      '</span>';
-  }
+    c2 = (notes[1] && notes[1].color) || (it.colors || [])[1] || c1;
   var hint =
     it.productLabel ||
     (it.productHint && label('product', it.productHint) !== it.productHint
       ? label('product', it.productHint)
       : '');
   return (
-    '<button type="button" class="c-trend' +
-    (art ? ' m-surface' : '') +
-    '" data-act="trend" data-scope="' +
+    '<button type="button" class="c-trend c-tk" data-act="trend" data-scope="' +
     scope +
     '" data-i="' +
     i +
-    '" style="' +
-    noteStyle(c1) +
-    (c2 ? ';--note2:' + esc(c2) : '') +
+    '" style="--c1:' +
+    esc(c1) +
+    ';--c2:' +
+    esc(c2) +
     '" aria-label="' +
     tx('trends.open', { title: it.title }) +
     '">' +
-    arts +
-    '<span class="c-trend__body m-over">' +
-    (hint ? '<span class="c-trend__hint">' + T(hint) + '</span>' : '') +
+    '<span class="c-trend__top">' +
+    (hint
+      ? '<span class="c-trend__hint">' + T(hint) + '</span>'
+      : '<span></span>') +
+    '</span>' +
+    '<span class="c-trend__body">' +
     '<strong class="c-trend__title">' +
     T(it.title) +
     '</strong>' +
@@ -409,16 +372,19 @@ function trendCardHTML(it, i, scope) {
       ? '<span class="c-trend__blurb">' + T(it.blurb) + '</span>'
       : '') +
     '</span>' +
+    '<span class="c-trend__foot">' +
     (it.signal
-      ? '<span class="c-trend__signal m-over">' +
+      ? '<span class="c-trend__signal">' +
         ico('trend', 'c-ico--16') +
         '<span>' +
         T(it.signal) +
         '</span></span>'
-      : '') +
-    '<span class="c-trend__go m-over" aria-hidden="true">' +
-    ico('arrowRight', 'c-ico--16') +
+      : '<span></span>') +
+    '<span class="c-tk__cta"><span>' +
+    tx('tile.explore') +
     '</span>' +
+    ico('arrowRight', 'c-ico--16') +
+    '</span></span>' +
     '</button>'
   );
 }
@@ -485,16 +451,19 @@ function countryName(code) {
 function homeHTML() {
   var c = contact(),
     co = company();
+  // V6.4 — the home is the need, nothing else (orders and trends live in the sidebar)
   return (
-    '<section class="c-hero" data-hero>' +
+    '<section class="c-hero c-hero--center" data-hero>' +
     '<div class="c-hero__fallback" data-hero-fallback aria-hidden="true"></div>' +
     '<div class="c-hero__in">' +
     '<div class="c-hero__copy">' +
     '<p class="ui-eyebrow c-hero__eyebrow">' +
-    tx('home.eyebrow', {
-      name: c.short || 'Julien',
-      company: co.name || 'PME Boissons',
-    }) +
+    (isGuest()
+      ? tx('home.eyebrowGuest')
+      : tx('home.eyebrow', {
+          name: c.short || 'Julien',
+          company: co.name || 'PME Boissons',
+        })) +
     '</p>' +
     '<h1>' +
     tx('home.h1') +
@@ -538,51 +507,42 @@ function homeHTML() {
     tx('trust.3') +
     '</span>' +
     '</div></div>' +
-    '</section>' +
-    '<div class="c-land">' +
-    '<section class="c-sec" data-reveal aria-labelledby="h-again">' +
-    '<div class="c-sech"><div class="c-sech__t"><p class="ui-eyebrow">' +
-    tx('again.eyebrow') +
-    '</p><h2 id="h-again">' +
-    tx('again.title') +
-    '</h2></div>' +
-    '<p class="c-sech__aside">' +
-    tx('again.aside') +
-    '</p></div>' +
-    '<div data-again>' +
-    againHTML() +
-    '</div>' +
-    '</section>' +
-    '<section class="c-sec c-sec--track" data-reveal aria-labelledby="h-encours">' +
-    '<div class="c-sech"><div class="c-sech__t"><p class="ui-eyebrow">' +
-    tx('track.eyebrow') +
-    '</p><h2 id="h-encours">' +
-    tx('track.title') +
-    '</h2></div>' +
-    '<button type="button" class="c-linkbtn" data-act="nav" data-view="list"><span>' +
-    tx('track.all') +
-    '</span>' +
-    ico('arrowRight', 'c-ico--18 c-ico--arrow') +
-    '</button></div>' +
-    '<div data-inprogress>' +
-    trackHTML() +
-    '</div>' +
-    '</section>' +
-    '<section class="c-sec c-trendband" data-reveal aria-labelledby="h-trends">' +
-    '<div class="c-sech"><div class="c-sech__t"><p class="ui-eyebrow">' +
+    '</section>'
+  );
+}
+/* V6.4 — « Tendances »: its own page, reached from the sidebar (France / Monde) */
+function trendsPageHTML() {
+  return (
+    '<header class="c-head c-pagehead" data-reveal>' +
+    '<p class="ui-eyebrow">' +
     tx('trends.eyebrow') +
-    '</p><h2 id="h-trends">' +
+    '</p><h1>' +
     tx('trends.title') +
-    '</h2></div>' +
-    '<p class="c-sech__aside">' +
+    '</h1>' +
+    '<p class="ui-lead">' +
     tx('trends.lead') +
-    '</p></div>' +
-    '<div class="c-trendsets" data-trends>' +
+    '</p>' +
+    '</header>' +
+    '<div class="c-trendsets" data-trends data-reveal>' +
     trendsInnerHTML() +
-    '</div>' +
-    '</section>' +
     '</div>'
   );
+}
+function trendsMount(root) {
+  scrollToSub(root);
+}
+function scrollToSub(root) {
+  var sub = state.navSub;
+  state.navSub = null;
+  if (!sub) return;
+  var el = root.querySelector('[data-trendsec="' + sub + '"]');
+  if (el)
+    later(function () {
+      el.scrollIntoView({
+        behavior: reduced() ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }, 60);
 }
 var HERO_PALETTE = ['#F3EBD3', '#DAE15A', '#929C00', '#E8C98A', '#C8374F'];
 function sheenOn(nodes, o) {
@@ -678,10 +638,16 @@ function adjustText(o) {
 export {
   TRY,
   adjustText,
+  againHTML,
   countryName,
   homeHTML,
   homeMount,
   homeRefresh,
   homeRegionSwap,
+  scrollToSub,
+  tintVars,
+  trackHTML,
   trendsData,
+  trendsMount,
+  trendsPageHTML,
 };

@@ -7,6 +7,8 @@ export type Slots = Record<string, unknown> & {
 export interface Analysis {
   text: string;
   slots: Slots;
+  /** Mots reconnus par les règles (positions dans le texte analysé). */
+  spans: { start: number; end: number; slot: string }[];
   precision: number;
   lang: string;
 }

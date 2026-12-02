@@ -1,4 +1,5 @@
 /* Nota — dictée vocale du composeur (Web Speech, sinon dictée simulée). */
+
 import { Mo, loc, safe, t } from './ui.js';
 import {
   caretEnd,

@@ -1,4 +1,5 @@
 /* Nota — formulaires : demande d'échantillon, demande d'expert, commande, écrans de confirmation. */
+
 import {
   E,
   Mo,
@@ -11,7 +12,9 @@ import {
   cap,
   chipClass,
   chipKind,
+  colourOfValue,
   company,
+  compo,
   contact,
   createdAt,
   day,
@@ -33,6 +36,7 @@ import {
   laneLabels,
   laneOf,
   lang,
+  loc,
   no,
   num,
   orderById,
@@ -41,11 +45,13 @@ import {
   perKg,
   previewRep,
   quote,
+  reduced,
   refById,
   repHTML,
   repLead,
   reqById,
   safe,
+  sig,
   state,
   sw,
   t,
@@ -62,16 +68,18 @@ import {
   criteriaChips,
   ensureProject,
   estimate,
-  familyLabel,
   horizons,
   missLabel,
   projectFormat,
   projectPayload,
+  splitChipHTML,
   stages,
   summaryOf,
   unitsPhrase,
-} from './flow.js';
-import { reqUnit } from './tracking.js';
+  withSplit,
+  withSplitPayload,
+} from '../views/flow.js';
+import { reqUnit } from '../views/tracking.js';
 
 /* ───────────────────────── Step 4 — Demande d'échantillon ───────────────────────── */
 function stageLabel(v) {
@@ -165,11 +173,11 @@ function requestHTML() {
     '<div class="c-form__ref">' +
     sw(flavourOfRef(r)) +
     '<div class="c-form__ref-txt"><strong>' +
-    T(r.name) +
+    T(sig(r)) +
     '</strong><span>' +
-    esc(r.id) +
+    T(compo(r)) +
     ' · ' +
-    T(familyLabel(r)) +
+    esc(r.id) +
     '</span></div>' +
     '<button type="button" class="c-linkbtn" data-act="change-ref"><span>' +
     tx('common.change') +
@@ -255,9 +263,12 @@ function sendSample() {
   d.sending = true;
   var req = safe(function () {
     return Store.createSample({
-      text: d.note != null && d.note.trim() ? d.note.trim() : d.text,
+      text: withSplit(
+        d.note != null && d.note.trim() ? d.note.trim() : d.text,
+        d,
+      ),
       state: d.q,
-      project: projectPayload(d),
+      project: withSplitPayload(projectPayload(d), d),
       refId: r.id,
       address: d.address,
       company: (d.project && d.project.company) || undefined,
@@ -325,7 +336,7 @@ function doneHTML() {
           tx('done.confirmed') +
           '</h1>' +
           '<p class="ui-lead c-balance">' +
-          tx('done.confirmedLead', { name: r.name || '', qty: kg(o.qtyKg) }) +
+          tx('done.confirmedLead', { name: sig(r), qty: kg(o.qtyKg) }) +
           '</p>' +
           '<div class="c-done__facts"><span class="ui-pill">' +
           esc(eurHT(o.amountEur)) +
@@ -378,7 +389,7 @@ function doneHTML() {
       (expert
         ? tx('done.expertLead')
         : tx('done.sampleLead', {
-            name: r.name || '',
+            name: sig(r),
             id: String(r.id || '').replace(/-/g, '-\u2060'),
           })) +
       '</p>' +
@@ -386,7 +397,7 @@ function doneHTML() {
       '<ol class="c-done__next">' +
       (expert
         ? stepsHTML(['done.e1', 'done.e2'])
-        : stepsHTML(['done.s1', 'done.s2', 'done.s3'])) +
+        : stepsHTML(['done.s1', 'done.s2', 'done.s3', 'done.s4'])) +
       '</ol>' +
       '<div class="c-done__actions"><button type="button" class="ui-btn ui-btn--primary ui-btn--lg" data-act="open-request" data-id="' +
       esc(dn.id) +
@@ -424,7 +435,43 @@ function doneMount(root) {
     var req = reqById(dn.id) || {},
       ref = itemRef(req) || {},
       f = flavourOfRef(ref);
-    if (has('scent')) {
+    var s3 =
+      window.NotaScent3D && !reduced()
+        ? safe(function () {
+            var cs =
+              (
+                (req.state &&
+                  safe(function () {
+                    return E.summary(req.state);
+                  }, null)) ||
+                {}
+              ).understood || [];
+            var notes = cs
+              .map(function (u) {
+                var c = colourOfValue(u.slot, u.value);
+                return c && c.color;
+              })
+              .filter(Boolean);
+            fx.classList.add('c-done__fx--3d');
+            return window.NotaScent3D.mount(fx, {
+              colors: (notes.length ? notes : [f.color]).slice(0, 3),
+              finale: {
+                title: t('sc.ok'),
+                sub: t('sc.okSub', { name: sig(ref) }),
+              },
+              steps: [t('sc.s1'), t('sc.s2'), t('sc.s3')],
+              eyebrow: t('sc.eyebrow'),
+              label: t('sc.aria'),
+              locale: loc(),
+              duration: 2100,
+            });
+          }, null)
+        : null;
+    if (s3) {
+      own(s3);
+      fx.classList.add('has-scent');
+    } else if (has('scent')) {
+      fx.classList.remove('c-done__fx--3d');
       var sc = safe(function () {
         return RM.scent(fx, {
           color: f.color,
@@ -672,14 +719,14 @@ function orderHTML() {
     '<div class="c-dethead__txt"><p class="ui-eyebrow">' +
     tx('order.eyebrow') +
     '</p><h1>' +
-    T(ref.name) +
+    T(sig(ref)) +
     '</h1></div>' +
     '</div>' +
     '<section class="ui-card c-form" data-reveal>' +
     '<div class="c-form__ref">' +
     sw(flavourOfRef(ref)) +
     '<div class="c-form__ref-txt"><strong>' +
-    T(ref.name) +
+    T(sig(ref)) +
     '</strong><span>' +
     esc(ref.id) +
     ' · ' +
@@ -891,7 +938,7 @@ function sendOrder() {
   }, null);
   f.sending = false;
   if (!o) return;
-  state.listTab = 'orders';
+  state.listTab = 'active';
   if (state.draft && state.draft.anchor) state.draft = null;
   go('orderDone', {
     done: { kind: 'order', id: o.id },
@@ -1013,7 +1060,7 @@ function expertHTML() {
           '</span>'
         );
       })
-      .join('') ||
+      .join('') + splitChipHTML(d) ||
       '<span class="ui-muted">' + tx('ex.noCriteria') + '</span>') +
     '</div>' +
     ((sum.missing || []).filter(function (s) {
@@ -1087,21 +1134,26 @@ function sendExpert() {
   var d = draft();
   if (d.sending) return;
   d.sending = true;
-  var text =
+  var text = withSplit(
     d.text +
-    (d.expertNote && d.expertNote.trim() ? ' — ' + d.expertNote.trim() : '');
+      (d.expertNote && d.expertNote.trim() ? ' — ' + d.expertNote.trim() : ''),
+    d,
+  );
   var req = safe(function () {
     return Store.createExpert({
       text: text,
       state: d.q,
-      project: d.project
-        ? projectPayload(d)
-        : {
-            company: company(),
-            companyName: company().name,
-            contact: contact(),
-            volumeKnown: false,
-          },
+      project: withSplitPayload(
+        d.project
+          ? projectPayload(d)
+          : {
+              company: company(),
+              companyName: company().name,
+              contact: contact(),
+              volumeKnown: false,
+            },
+        d,
+      ),
     });
   }, null);
   d.sending = false;

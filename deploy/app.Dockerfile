@@ -10,7 +10,7 @@ COPY openapi.yaml ./
 COPY api api
 COPY web web
 # Schéma et catalogue Nota (ADR 0005) : l'API les applique au démarrage, même sur une base déjà créée
-COPY db/init/004-nota.sql db/init/
+COPY db/init/004-nota.sql db/init/005-accords.sql db/init/
 RUN npm run build -w web && npm run build -w api && npm prune --omit=dev --ignore-scripts
 
 FROM node:24-bookworm-slim

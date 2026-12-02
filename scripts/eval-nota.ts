@@ -32,9 +32,24 @@ await import(new URL('../api/src/nota/i18n.js', import.meta.url).href);
 await import(new URL('../api/src/nota/engine.js', import.meta.url).href);
 const engine = (globalThis as unknown as { NotaEngine: Engine }).NotaEngine;
 
-/** Critères attendus retrouvés dans une analyse, critère par critère. */
-function check(expected: Expected, slots: Slots): boolean[] {
+/** Univers déduit par l'écran quand le client ne l'a pas dit : celui du type de produit (comme l'artefact). */
+function universeOfProduct(slots: Slots): string | null {
+  const product = typeof slots.product === 'string' ? slots.product : null;
+  if (product === 'produit-laitier') return 'laitier';
+  if (product && /boisson|eau|soda|the-|infusion/.test(product))
+    return 'boissons';
+  return slots.productGroup === 'boisson' ? 'boissons' : null;
+}
+
+/** Critères attendus retrouvés dans une analyse, critère par critère. L'univers (v2) n'est pas un critère du
+ *  moteur : sans lecture de Qwen, c'est celui du type de produit. */
+function check(
+  expected: Expected,
+  slots: Slots,
+  universe: string | null = universeOfProduct(slots),
+): boolean[] {
   return Object.entries(expected).map(([slot, want]) => {
+    if (slot === 'universe') return universe === want;
     if (slot === 'notes')
       return (want as string[]).every((n) =>
         (slots.taste?.notes ?? []).includes(n),
@@ -74,9 +89,13 @@ for (const c of cases) {
     console.log(`✗ modèle indisponible (${ai.error}) : ${c.text}`);
     continue;
   }
+  const mergedSlots = engine.analyze(c.text, { lang: c.lang, ai }).slots;
   const merged = check(
     c.expected,
-    engine.analyze(c.text, { lang: c.lang, ai }).slots,
+    mergedSlots,
+    typeof ai.slots?.universe === 'string'
+      ? ai.slots.universe
+      : universeOfProduct(mergedSlots),
   );
   total += rules.length;
   rulesOk += rules.filter(Boolean).length;

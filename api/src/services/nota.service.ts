@@ -16,7 +16,10 @@ import { DataAiError, postDataAi } from './data-ai.service.js';
 // Mêmes chemins relatifs depuis api/src/services (tsx) et api/dist/services (node) :
 // les modules Nota restent en JavaScript dans api/src/nota, partagés avec le front.
 const NOTA_DIR = new URL('../../src/nota/', import.meta.url);
-const SCHEMA_FILE = new URL('../../../db/init/004-nota.sql', import.meta.url);
+// Schémas appliqués dans l'ordre à chaque démarrage (idempotents) : catalogue et état, puis accords de senteurs
+const SCHEMA_FILES = ['004-nota.sql', '005-accords.sql'].map(
+  (file) => new URL(`../../../db/init/${file}`, import.meta.url),
+);
 
 /** Actions du store que le front et la vue Givaudan peuvent demander. */
 export const ACTIONS = [
@@ -57,6 +60,42 @@ const SINGLE_SLOTS = [
   'target',
   'stage',
 ] as const;
+
+/** Univers produit de la v2 (accords.js) : le libellé guide le modèle avec des exemples de produits. */
+const UNIVERSES = [
+  {
+    id: 'boissons',
+    label: 'Boissons (eau aromatisée, soda, thé glacé, jus, café glacé)',
+  },
+  {
+    id: 'laitier',
+    label:
+      'Produits laitiers et desserts (yaourt, glace, crème dessert, boisson végétale)',
+  },
+  {
+    id: 'nutrition',
+    label:
+      'Nutrition sportive (shake ou barre protéinée, boisson énergisante, gummies)',
+  },
+  {
+    id: 'confiserie',
+    label:
+      'Confiserie et biscuiterie (bonbons, chocolat, biscuits, chewing-gum)',
+  },
+  { id: 'sale', label: 'Salé (sauces, chips, marinades, plats)' },
+];
+
+/** Univers compatibles avec un type de produit du moteur : un univers lu par Qwen qui contredit le produit
+ *  que les règles reconnaissent dans la même citation est écarté. */
+const PRODUCT_UNIVERSES: Record<string, string[]> = {
+  'eau-aromatisee': ['boissons'],
+  soda: ['boissons'],
+  'the-infusion': ['boissons'],
+  'produit-laitier': ['laitier'],
+  'boisson-vegetale': ['laitier', 'boissons'],
+  'boisson-proteinee': ['nutrition', 'boissons'],
+  'boisson-energisante': ['nutrition', 'boissons'],
+};
 
 /** Ligne SQL → fiche au format du catalogue d'origine du moteur. */
 function toSource(row: FlavorRow): Record<string, unknown> {
@@ -103,8 +142,8 @@ export class NotaService {
 
   /** Crée les tables si besoin, charge le catalogue de la base dans le moteur, puis l'état du store. */
   static async start(db: Pool): Promise<NotaService> {
-    if (existsSync(SCHEMA_FILE)) {
-      await db.query(await readFile(SCHEMA_FILE, 'utf8'));
+    for (const file of SCHEMA_FILES) {
+      if (existsSync(file)) await db.query(await readFile(file, 'utf8'));
     }
     const { rows } = await db.query<FlavorRow>(
       'SELECT * FROM nota_flavors ORDER BY position',
@@ -123,6 +162,9 @@ export class NotaService {
     scope.NotaCatalogSource = catalog;
     await import(new URL('i18n.js', NOTA_DIR).href);
     await import(new URL('engine.js', NOTA_DIR).href);
+    // Accords de senteurs : enregistrés dans le moteur avant le store, pour que les demandes et commandes
+    // portant sur un ACC-… se retrouvent à la relecture de la base
+    await import(new URL('accords.js', NOTA_DIR).href);
     await import(new URL('store.js', NOTA_DIR).href);
     scope.NotaEngine.setLang('fr');
     const service = new NotaService(
@@ -311,6 +353,7 @@ export class NotaService {
     const list = (table: Record<string, string> = {}) =>
       Object.entries(table).map(([id, label]) => ({ id, label }));
     return {
+      universe: UNIVERSES,
       notes: NOTES.map((n) => ({ id: n.id, label: n.label })),
       family: list(LABELS.family),
       product: list(LABELS.product),
@@ -341,13 +384,34 @@ export class NotaService {
     const slots: Record<string, unknown> = {};
     const corrected: string[] = [];
     const unconfirmed: string[] = [];
+    const ruledSlots = new Set<string>();
     for (const [slot, value] of Object.entries(ai.slots)) {
       const quote = ai.evidence[slot];
       if (slot === 'unitsPerYear' || !quote) {
         slots[slot] = value;
         continue;
       }
-      const ruled = this.engine.analyze(quote, lang ? { lang } : {}).slots;
+      const reading = this.engine.analyze(quote, lang ? { lang } : {});
+      const ruled = reading.slots;
+      // L'univers n'est pas un critère des règles : gardé (citation littérale déjà vérifiée par le service IA)
+      // sauf si la citation ne nomme qu'une saveur (« du chocolat » n'est pas une confiserie), ou si les règles
+      // y lisent un produit d'un autre univers (« yaourt » → laitier).
+      if (slot === 'universe') {
+        const product =
+          typeof ruled.product === 'string' ? ruled.product : null;
+        const fits = product ? PRODUCT_UNIVERSES[product] : undefined;
+        const rest = reading.spans
+          .filter((s) => s.slot === 'family')
+          .sort((a, b) => b.start - a.start)
+          .reduce((t, s) => t.slice(0, s.start) + t.slice(s.end), quote);
+        const flavourOnly = !/\p{L}{4,}/u.test(
+          rest.replace(/\b(?:des|une|pour|avec|with|and)\b/giu, ''),
+        );
+        if (flavourOnly || (fits && !fits.includes(String(value))))
+          unconfirmed.push(slot);
+        else slots[slot] = value;
+        continue;
+      }
       const fromRules =
         slot === 'notes'
           ? ruled.taste?.notes?.length
@@ -367,6 +431,7 @@ export class NotaService {
         unconfirmed.push(slot);
         continue;
       }
+      if (fromRules !== undefined) ruledSlots.add(slot);
       if (
         fromRules !== undefined &&
         JSON.stringify(fromRules) !== JSON.stringify(value)
@@ -376,6 +441,17 @@ export class NotaService {
       } else {
         slots[slot] = value;
       }
+    }
+    // Produit et univers doivent aller ensemble (un « biscuit » n'est pas une boisson protéinée) : en cas de
+    // conflit, le critère confirmé par les règles l'emporte ; à défaut, c'est l'univers (lu à part) qui fait foi.
+    const fits =
+      typeof slots.product === 'string'
+        ? PRODUCT_UNIVERSES[slots.product]
+        : undefined;
+    if (slots.universe && fits && !fits.includes(String(slots.universe))) {
+      const dropped = ruledSlots.has('product') ? 'universe' : 'product';
+      delete slots[dropped];
+      unconfirmed.push(dropped);
     }
     return {
       used: true,

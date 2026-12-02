@@ -18,3 +18,13 @@
 {"lang": "it", "text": "Cerco un aroma al limone per un'acqua frizzante, biologico", "expected": {"notes": ["citron"], "product": "eau-aromatisee", "natural": "exige"}}
 {"lang": "fr", "text": "Un goût de tarte tatin pour un milkshake", "expected": {"notes": ["pomme"], "product": "produit-laitier"}}
 {"lang": "es", "text": "Algo con sabor a café para una bebida proteica en polvo", "expected": {"notes": ["cafe"], "product": "boisson-proteinee", "format": "poudre"}}
+{"lang": "fr", "text": "Mangue et piment doux pour une sauce barbecue", "expected": {"universe": "sale", "notes": ["mangue", "piment-doux"]}}
+{"lang": "fr", "text": "Cacao noisette pour une barre de céréales protéinée, naturelle", "expected": {"universe": "nutrition", "notes": ["cacao", "noisette"], "natural": "exige"}}
+{"lang": "fr", "text": "Un biscuit fourré abricot vanille", "expected": {"universe": "confiserie", "notes": ["abricot", "vanille"]}}
+{"lang": "fr", "text": "Une glace chocolat blanc menthe pour l'été", "expected": {"universe": "laitier", "notes": ["chocolat", "menthe"]}}
+{"lang": "fr", "text": "Des chips citron basilic", "expected": {"universe": "sale", "notes": ["citron", "basilic"]}}
+{"lang": "fr", "text": "Citron, menthe et gingembre pour une eau pétillante sans sucre", "expected": {"universe": "boissons", "notes": ["citron", "menthe", "gingembre"], "claims": ["sans-sucre"]}}
+{"lang": "fr", "text": "Je cherche du chocolat et du café, naturel", "expected": {"universe": null, "notes": ["chocolat", "cafe"], "natural": "exige"}}
+{"lang": "en", "text": "Mango and passion fruit for an exotic soda", "expected": {"universe": "boissons", "notes": ["mangue", "passion"], "product": "soda"}}
+{"lang": "es", "text": "Fresa y vainilla para un yogur bebible goloso", "expected": {"universe": "laitier", "notes": ["fraise", "vanille"]}}
+{"lang": "it", "text": "Caramelle alla violetta e ribes nero per bambini", "expected": {"universe": "confiserie", "notes": ["violette", "cassis"], "target": "famille"}}

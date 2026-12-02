@@ -22,7 +22,7 @@ import rag
 
 router = APIRouter(prefix="/nota", tags=["nota"])
 
-SINGLE_SLOTS = ("family", "product", "format", "natural", "target", "stage")
+SINGLE_SLOTS = ("universe", "family", "product", "format", "natural", "target", "stage")
 LIST_SLOTS = ("notes", "claims", "profile")
 LANGS = {"fr": "français", "en": "anglais", "de": "allemand", "es": "espagnol", "it": "italien"}
 
@@ -113,11 +113,15 @@ def call_model(messages: list[dict[str, str]], schema: dict[str, Any]) -> dict[s
         raise HTTPException(status_code=503, detail=f"Modèle {config.LLM_MODEL} indisponible : {error}") from error
 
 
-UNDERSTAND_PROMPT = """Tu lis la demande d'un client B2B qui veut un arôme alimentaire pour une boisson.
+UNDERSTAND_PROMPT = """Tu lis la demande d'un client B2B qui veut un arôme alimentaire pour l'un de ses produits
+(boisson, produit laitier ou dessert, nutrition sportive, confiserie ou biscuiterie, produit salé).
 La demande peut être en français, anglais, allemand, espagnol ou italien.
 Pour chaque critère, choisis uniquement un identifiant de la liste fournie, ou null s'il n'est pas exprimé.
 Ne devine rien : un critère absent de la demande reste null (ou liste vide).
-- notes : les saveurs citées (fraise, vanille…), traduites vers les identifiants de la liste.
+- universe : l'univers du produit, seulement si le produit est nommé (yaourt, glace → laitier ; barre ou shake
+  protéiné → nutrition ; bonbons, chocolat, biscuits → confiserie ; sauce, chips, marinade → sale ; eau, soda,
+  thé glacé → boissons). Une simple saveur (chocolat, café) n'est pas un produit : universe reste null.
+- notes : les saveurs citées (fraise, vanille…), traduites vers les identifiants de la liste, 4 au plus.
   Une saveur qui n'est PAS dans la liste (whisky, bacon, fumé…) ne doit jamais être remplacée par une
   autre : laisse notes vide et recopie-la telle quelle dans custom.
 - family : seulement si la demande nomme une famille sans saveur précise (ex. « agrumes », « quelque chose d'exotique »).
@@ -133,30 +137,40 @@ UNDERSTAND_EXAMPLES = [
     (
         "Strawberry flavour for our vegan protein shake powder, about 20,000 pouches a year, natural please",
         {
-            "notes": ["fraise"], "family": None, "product": "boisson-proteinee", "format": "poudre",
-            "natural": "exige", "target": None, "stage": None, "claims": ["vegan"], "profile": [],
-            "unitsPerYear": 20000, "custom": None,
-            "evidence": {"notes": "Strawberry", "product": "protein shake", "format": "powder",
-                         "natural": "natural", "claims": "vegan"},
+            "universe": "nutrition", "notes": ["fraise"], "family": None, "product": "boisson-proteinee",
+            "format": "poudre", "natural": "exige", "target": None, "stage": None, "claims": ["vegan"],
+            "profile": [], "unitsPerYear": 20000, "custom": None,
+            "evidence": {"universe": "protein shake", "notes": "Strawberry", "product": "protein shake",
+                         "format": "powder", "natural": "natural", "claims": "vegan"},
         },
     ),
     (
         "On lance une eau pétillante pour les enfants, un goût d'agrumes pas trop acide",
         {
-            "notes": [], "family": "agrumes", "product": "eau-aromatisee", "format": None,
+            "universe": "boissons", "notes": [], "family": "agrumes", "product": "eau-aromatisee", "format": None,
             "natural": None, "target": "famille", "stage": "lancement", "claims": [], "profile": [],
             "unitsPerYear": None, "custom": None,
-            "evidence": {"family": "agrumes", "product": "eau pétillante", "target": "enfants",
-                         "stage": "On lance"},
+            "evidence": {"universe": "eau pétillante", "family": "agrumes", "product": "eau pétillante",
+                         "target": "enfants", "stage": "On lance"},
+        },
+    ),
+    (
+        "Des bonbons framboise, citron et menthe pour les enfants, sans sucre",
+        {
+            "universe": "confiserie", "notes": ["framboise", "citron", "menthe"], "family": None, "product": None,
+            "format": None, "natural": None, "target": "famille", "stage": None, "claims": ["sans-sucre"],
+            "profile": [], "unitsPerYear": None, "custom": None,
+            "evidence": {"universe": "bonbons", "notes": "framboise, citron et menthe", "target": "enfants",
+                         "claims": "sans sucre"},
         },
     ),
     (
         "Un goût de bacon grillé pour notre boisson protéinée",
         {
-            "notes": [], "family": None, "product": "boisson-proteinee", "format": None,
+            "universe": "nutrition", "notes": [], "family": None, "product": "boisson-proteinee", "format": None,
             "natural": None, "target": None, "stage": None, "claims": [], "profile": [],
             "unitsPerYear": None, "custom": "bacon grillé",
-            "evidence": {"product": "boisson protéinée"},
+            "evidence": {"universe": "boisson protéinée", "product": "boisson protéinée"},
         },
     ),
 ]
@@ -184,6 +198,43 @@ def verify_notes(quote: str, notes: list[str], labels: dict[str, str]) -> list[s
                                                   + ", ".join(names)}], schema)
     confirmed = {names[name] for name, ok in raw.items() if ok is True and name in names}
     return [n for n in notes if n in literal or n in confirmed]
+
+
+UNIVERSE_PROMPT = (
+    "Le client B2B veut aromatiser l'un de ses produits. Recopie mot pour mot le nom de ce produit tel qu'il "
+    "figure dans la demande, dans sa langue et sans le traduire (« sauce barbecue », « Joghurt », « biscuit »), "
+    "puis choisis son univers. "
+    "Une saveur seule (chocolat, café, fraise) n'est pas un produit : si aucun produit n'est nommé, "
+    "réponds null aux deux. Univers : "
+)
+
+
+UNIVERSE_EXAMPLES = [
+    ("Une glace vanille pécan pour l'été", {"produit": "glace", "universe": "laitier"}),
+    ("Chocolat noisette pour une barre protéinée", {"produit": "barre protéinée", "universe": "nutrition"}),
+    ("Des bonbons fraise pour les enfants", {"produit": "bonbons", "universe": "confiserie"}),
+    ("Je cherche du chocolat et du café, naturel", {"produit": None, "universe": None}),
+]
+
+
+def read_universe(text: str, items: list[VocabItem]) -> tuple[str, str] | None:
+    """Seconde lecture, ciblée : quel produit le client nomme, et dans quel univers il se range.
+    Une seule question au modèle (le petit modèle mélange les critères quand il doit tous les remplir).
+    Le nom du produit doit figurer tel quel dans la demande, sinon rien n'est retenu."""
+    ids = [item.id for item in items]
+    schema = {"type": "object", "properties": {"produit": {"type": ["string", "null"], "maxLength": 60},
+                                               "universe": {"enum": [*ids, None]}},
+              "required": ["produit", "universe"]}
+    messages = [{"role": "system", "content": UNIVERSE_PROMPT
+                 + "; ".join(f"{item.id} = {item.label}" for item in items)}]
+    for example, answer in UNIVERSE_EXAMPLES:
+        if answer["universe"] is None or answer["universe"] in ids:
+            messages += [{"role": "user", "content": example},
+                         {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)}]
+    raw = call_model(messages + [{"role": "user", "content": text}], schema)
+    quote = literal_part(str(raw.get("produit") or ""), text)
+    universe = raw.get("universe")
+    return (universe, quote) if quote and universe in ids else None
 
 
 def understand_schema(vocab: dict[str, list[VocabItem]]) -> dict[str, Any]:
@@ -247,6 +298,17 @@ def understand(body: UnderstandRequest) -> UnderstandResponse:
             rejected.append("notes")
             raw["custom"] = raw.get("custom") or evidence["notes"]
             del slots["notes"], evidence["notes"]
+    # L'univers est relu à part (read_universe) : c'est cette lecture ciblée qui fait foi.
+    if body.vocab.get("universe"):
+        main = slots.pop("universe", None)
+        evidence.pop("universe", None)
+        focused = read_universe(body.text, body.vocab["universe"])
+        if focused:
+            slots["universe"], evidence["universe"] = focused
+            if "universe" in rejected:
+                rejected.remove("universe")
+        elif main and "universe" not in rejected:
+            rejected.append("universe")
     custom = raw.get("custom")
     custom = literal_part(custom, body.text) if isinstance(custom, str) else None
     if custom and not slots.get("notes"):

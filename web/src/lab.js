@@ -1,4 +1,5 @@
 /* Nota — écran d'analyse (labo animé) et choix des références recommandées. */
+
 import {
   E,
   Mo,
@@ -7,14 +8,17 @@ import {
   ico,
   later,
   loc,
+  noteById,
   own,
   reduced,
   safe,
+  sig,
   state,
   t,
   tx,
 } from './ui.js';
 import { go } from './app.js';
+import { tasteOf } from './views/flow.js';
 
 /* ───────────────────────── Analyse — the lab scene (3D catalogue galaxy inside the kit) ───────────────────────── */
 function labTitles() {
@@ -24,7 +28,7 @@ function pickRefs(rec) {
   return (rec.picks || []).map(function (p, i) {
     return {
       id: p.ref.id,
-      name: p.ref.name,
+      name: p.ref.accord ? p.ref.accordName : sig(p.ref),
       color: p.ref.color,
       tag: p.tag,
       best: i === 0,
@@ -33,6 +37,8 @@ function pickRefs(rec) {
   });
 }
 function recommendFor(d) {
+  var acc = comboRec(d);
+  if (acc) return acc;
   return (
     safe(function () {
       return E.recommend(d.q);
@@ -44,6 +50,59 @@ function recommendFor(d) {
       relaxed: [],
     }
   );
+}
+/* V6.4 — an accord is answered with combos of 2–3 specific scents (src/accords.js), never with one product;
+   a single flavour keeps the catalogue recommendation */
+function accKit() {
+  var A = window.NotaAccords;
+  return A && typeof A.recommend === 'function' ? A : null;
+}
+function comboRec(d) {
+  var A = accKit();
+  if (!A || !d || !d.q || d.anchor) return null;
+  var tt = tasteOf(d);
+  if (tt.mode !== 'accord') return null;
+  var notes = (tt.notes || []).filter(function (id) {
+    return !!noteById(id);
+  });
+  if (notes.length < 2) return null;
+  var r = safe(function () {
+    return A.recommend({
+      notes: notes,
+      text: d.text,
+      slots: (d.q && d.q.slots) || {},
+      universe: d.universe,
+      split: d.split || null,
+    });
+  }, null);
+  if (!r || !r.combos || !r.combos.length) return null;
+  var picks = r.combos
+    .map(function (c) {
+      var ref = safe(function () {
+        return E.getRef(c.id);
+      }, null);
+      return ref
+        ? {
+            ref: ref,
+            combo: c,
+            score: c.score,
+            tag: A.tagText(c),
+            reasons: c.reasons.map(A.reasonText),
+            source: ref.source,
+          }
+        : null;
+    })
+    .filter(Boolean);
+  if (!picks.length) return null;
+  return {
+    picks: picks,
+    none: false,
+    analyzed: r.considered,
+    compatible: r.candidates,
+    relaxed: [],
+    accord: true,
+    dropped: r.dropped || [],
+  };
 }
 function analyseHTML() {
   return (
@@ -114,4 +173,4 @@ function analyseMount(root) {
   later(next, 12000);
 }
 
-export { analyseHTML, analyseMount, pickRefs, recommendFor };
+export { accKit, analyseHTML, analyseMount, pickRefs, recommendFor };
