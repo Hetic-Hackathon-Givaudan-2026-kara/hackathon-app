@@ -167,6 +167,7 @@ export class NotaService {
   private async persist(): Promise<void> {
     const state = this.store.exportState();
     const client = await this.db.connect();
+    let failed = false;
     try {
       await client.query('BEGIN');
       for (const [key, value] of Object.entries(state)) {
@@ -218,10 +219,11 @@ export class NotaService {
       }
       await client.query('COMMIT');
     } catch (error) {
-      await client.query('ROLLBACK');
+      failed = true;
+      await client.query('ROLLBACK').catch(() => undefined);
       throw error;
     } finally {
-      client.release();
+      client.release(failed);
     }
   }
 
