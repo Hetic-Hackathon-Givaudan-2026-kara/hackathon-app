@@ -24,7 +24,8 @@
     "demo:check": "cd ia && .venv/bin/python demo.py",
     "prepare": "husky",
     "nota:eval": "tsx scripts/eval-nota.ts",
-    "nota:accords": "tsx scripts/nota-export-accords.ts"
+    "nota:accords": "tsx scripts/nota-export-accords.ts",
+    "nota:accords:check": "tsx --env-file=api/.env scripts/nota-check-accords.ts"
   },
   "lint-staged": {
     "*.{ts,js,mjs}": [

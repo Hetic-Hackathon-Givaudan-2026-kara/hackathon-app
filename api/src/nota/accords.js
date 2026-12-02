@@ -1870,7 +1870,8 @@
       if (swap && other)
         reasons.push({
           k: o.dir === 'variant' ? 'r.swap' : 'r.alt',
-          v: { id: swap.id, other: other.sc.id, dir: o.dir },
+          // n : nombre de senteurs, lu par l'étiquette « En {n} senteurs » (sans lui : « en  senteurs »)
+          v: { id: swap.id, other: other.sc.id, dir: o.dir, n: members.length },
         });
     }
     if (c.protein) {
@@ -1972,7 +1973,8 @@
         }),
       );
     if (v.pct != null) vars.pct = pctTxt(v.pct);
-    if (v.dir) vars.dir = t('tag.' + v.dir, { n: '' }).toLowerCase();
+    if (v.dir)
+      vars.dir = t('tag.' + v.dir, { n: v.n != null ? v.n : '' }).toLowerCase();
     if (v.uni) vars.label = t('u.' + v.uni);
     return t(r.k, vars);
   }

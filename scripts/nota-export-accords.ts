@@ -27,13 +27,41 @@ type Row = {
   leadDays: number;
   existingCatalogue: boolean;
 };
+type Reason = { k: string; v: Record<string, unknown> };
+type Combo = {
+  id: string;
+  dir: string;
+  members: { id: string; pct: number }[];
+  reasons: Reason[];
+};
 type Accords = {
   VERSION: string;
   scents(): { id: string }[];
   scentRow(scent: { id: string }): Row;
   scentName(id: string): string;
+  noteLabel(id: string): string;
+  recommend(input: {
+    notes: string[];
+    text: string;
+    slots: unknown;
+    universe?: string;
+  }): { combos: Combo[] } | null;
+  tagText(combo: Combo): string;
+  reasonText(reason: Reason): string;
 };
-type Engine = { setLang(lang: string): void };
+type Ref = {
+  accordName: string;
+  pricePerKg: number;
+  natural: boolean;
+  masksProtein: boolean;
+  claims: string[];
+};
+type Engine = {
+  setLang(lang: string): void;
+  analyze(text: string): unknown;
+  createState(analysis: unknown): { slots: unknown };
+  getRef(id: string): Ref | null;
+};
 
 const scope = globalThis as unknown as {
   NotaEngine: Engine;
@@ -92,6 +120,210 @@ const values = accords.scents().map((scent) => {
     row.leadDays,
     bool(row.existingCatalogue),
   ].join(', ')})`;
+});
+
+/* Cas d'usage de démonstration : [notes, ce que le client écrit (contexte), univers].
+   Repris du kit nota-pack (tools/export-accords.cjs) ; les propositions sont recalculées par accords.js. */
+type Universe = 'boissons' | 'laitier' | 'nutrition' | 'confiserie' | 'sale';
+const CASES: [string[], string, Universe | null][] = [
+  // Boissons
+  [
+    ['fraise', 'basilic'],
+    'pour une eau pétillante premium, peu sucrée',
+    'boissons',
+  ],
+  [
+    ['citron', 'menthe'],
+    'pour une eau aromatisée sans sucre, très fraîche',
+    'boissons',
+  ],
+  [
+    ['citron', 'menthe', 'gingembre'],
+    'pour une eau pétillante sans sucre',
+    'boissons',
+  ],
+  [['yuzu', 'the-vert'], 'pour un thé glacé premium, peu sucré', 'boissons'],
+  [
+    ['peche', 'the-vert'],
+    'pour un thé glacé prêt à boire, naturel',
+    'boissons',
+  ],
+  [
+    ['framboise', 'rose'],
+    'pour une eau aromatisée florale et premium',
+    'boissons',
+  ],
+  [['litchi', 'rose'], 'pour une boisson sans alcool florale', 'boissons'],
+  [['coco', 'ananas'], 'pour une boisson d’hydratation fraîche', 'boissons'],
+  [
+    ['citron-vert', 'menthe'],
+    'pour un soda zéro sucre esprit mojito',
+    'boissons',
+  ],
+  [
+    ['pamplemousse', 'gingembre'],
+    'pour une boisson énergisante tonique sans sucre',
+    'boissons',
+  ],
+  [['mangue', 'passion'], 'pour un soda exotique', 'boissons'],
+  [['mangue', 'passion', 'coco'], 'pour un smoothie exotique', 'boissons'],
+  [['pomme', 'cannelle'], 'pour une infusion gourmande d’automne', 'boissons'],
+  [['concombre', 'menthe'], 'pour une eau détox très fraîche', 'boissons'],
+  [['verveine', 'citron'], 'pour une infusion froide peu sucrée', 'boissons'],
+  [['cassis', 'violette'], 'pour un soda premium floral', 'boissons'],
+  [['hibiscus', 'framboise'], 'pour une infusion glacée acidulée', 'boissons'],
+  [['sureau', 'citron'], 'pour une limonade artisanale naturelle', 'boissons'],
+  [['bergamote', 'the-vert'], 'pour un thé glacé premium', 'boissons'],
+  [
+    ['cafe', 'caramel'],
+    'pour un café glacé prêt à boire, gourmand',
+    'boissons',
+  ],
+  [['orange-sanguine', 'gingembre'], 'pour un soda adulte intense', 'boissons'],
+  [
+    ['pamplemousse', 'citron-vert', 'menthe'],
+    'pour une boisson du sportif, fraîche et sans sucre',
+    'boissons',
+  ],
+  [
+    ['fraise', 'framboise', 'menthe'],
+    'pour une eau aromatisée fraîche',
+    'boissons',
+  ],
+  // Produits laitiers et desserts
+  [['fraise', 'vanille'], 'pour un yaourt à boire gourmand', 'laitier'],
+  [
+    ['fraise', 'vanille'],
+    'pour un yaourt à boire protéiné, frais et peu sucré',
+    'laitier',
+  ],
+  [['fraise', 'framboise', 'vanille'], 'pour une glace gourmande', 'laitier'],
+  [['mangue', 'passion'], 'pour un yaourt exotique', 'laitier'],
+  [['peche', 'abricot'], 'pour un yaourt aux fruits, doux', 'laitier'],
+  [
+    ['cerise', 'chocolat'],
+    'pour un dessert lacté façon forêt noire',
+    'laitier',
+  ],
+  [['caramel', 'vanille'], 'pour une crème dessert gourmande', 'laitier'],
+  [['myrtille', 'vanille'], 'pour un yaourt peu sucré', 'laitier'],
+  [['coco', 'vanille'], 'pour une boisson végétale crémeuse', 'laitier'],
+  [['chocolat', 'noisette'], 'pour une crème dessert', 'laitier'],
+  [
+    ['citron', 'vanille'],
+    'pour un dessert lacté façon tarte au citron',
+    'laitier',
+  ],
+  [['fraise', 'rhubarbe'], 'pour un yaourt de saison acidulé', 'laitier'],
+  [['chocolat', 'menthe'], 'pour une glace chocolat blanc menthe', 'laitier'],
+  // Nutrition sportive
+  [['chocolat', 'noisette'], 'pour une barre protéinée', 'nutrition'],
+  [['chocolat', 'cafe'], 'pour un shake protéiné moka', 'nutrition'],
+  [
+    ['vanille', 'caramel'],
+    'pour une boisson protéinée gourmande sans sucre ajouté',
+    'nutrition',
+  ],
+  [['fraise', 'coco'], 'pour un shake protéiné', 'nutrition'],
+  [['mangue', 'ananas'], 'pour une boisson protéinée fruitée', 'nutrition'],
+  [
+    ['peche', 'the-vert'],
+    'pour une boisson de récupération légère',
+    'nutrition',
+  ],
+  [
+    ['cacao', 'noisette'],
+    'pour une barre de céréales protéinée, naturelle',
+    'nutrition',
+  ],
+  [
+    ['citron', 'gingembre'],
+    'pour une boisson énergisante naturelle, sans sucre',
+    'nutrition',
+  ],
+  [
+    ['chocolat', 'noisette', 'caramel'],
+    'pour une barre protéinée gourmande',
+    'nutrition',
+  ],
+  // Confiserie et biscuiterie
+  [
+    ['chocolat', 'framboise'],
+    'pour des biscuits au chocolat blanc',
+    'confiserie',
+  ],
+  [['fraise', 'vanille'], 'pour des bonbons pour enfants', 'confiserie'],
+  [['menthe', 'chocolat'], 'pour une confiserie chocolat menthe', 'confiserie'],
+  [['citron', 'gingembre'], 'pour un bonbon gingembre citron', 'confiserie'],
+  [
+    ['caramel', 'noisette', 'chocolat'],
+    'pour une barre chocolatée gourmande',
+    'confiserie',
+  ],
+  [
+    ['orange', 'chocolat'],
+    'pour un chocolat noir à l’orange amère',
+    'confiserie',
+  ],
+  [['pomme', 'cannelle'], 'pour un biscuit pomme cannelle', 'confiserie'],
+  [['violette', 'cassis'], 'pour une pastille violette cassis', 'confiserie'],
+  [['abricot', 'vanille'], 'pour un biscuit fourré', 'confiserie'],
+  // Salé
+  [['mangue', 'piment-doux'], 'pour une sauce mangue pimentée', 'sale'],
+  [['tamarin', 'piment-doux'], 'pour une sauce barbecue', 'sale'],
+  [['citron', 'basilic'], 'pour des chips aromatisées', 'sale'],
+  [['concombre', 'citron-vert'], 'pour une sauce fraîche', 'sale'],
+  [['gingembre', 'citron-vert'], 'pour une marinade asiatique', 'sale'],
+  // Sans univers précisé
+  [['fraise', 'rhubarbe'], 'frais et acidulé', null],
+  [['pomme', 'poire'], 'naturel, esprit verger', null],
+  [['orange', 'vanille'], 'gourmand, pour les enfants', null],
+];
+
+const nullable = (value: string | null) =>
+  value == null ? 'NULL' : text(value);
+const useCases: string[] = [];
+const recos: string[] = [];
+const compositions = new Map<string, string[]>();
+CASES.forEach(([notes, context, universe], k) => {
+  const labels = notes.map((n) => accords.noteLabel(n));
+  const phrase = `${labels.join(' ').toLowerCase()} ${context}`;
+  const state = engine.createState(engine.analyze(phrase));
+  const result = accords.recommend({
+    notes,
+    text: phrase,
+    slots: state.slots,
+    universe: universe ?? undefined,
+  });
+  if (!result) return;
+  const id = `UC-${String(k + 1).padStart(3, '0')}`;
+  useCases.push(
+    `  (${[text(id), text(labels.join(' + ')), text(context), nullable(universe), list(notes)].join(', ')})`,
+  );
+  result.combos.forEach((combo, i) => {
+    const ref = engine.getRef(combo.id);
+    if (!ref) throw new Error(`Accord ${combo.id} introuvable`);
+    recos.push(
+      `  (${[
+        text(id),
+        i + 1,
+        text(accords.tagText(combo)),
+        text(combo.id),
+        text(ref.accordName),
+        ref.pricePerKg,
+        bool(ref.natural),
+        bool(ref.claims.includes('sans-sucre')),
+        bool(ref.masksProtein),
+        text(combo.reasons.map((r) => accords.reasonText(r)).join(' | ')),
+      ].join(', ')})`,
+    );
+    compositions.set(
+      combo.id,
+      combo.members.map(
+        (m, j) => `  (${text(combo.id)}, ${j + 1}, ${text(m.id)}, ${m.pct})`,
+      ),
+    );
+  });
 });
 
 const sql = `-- Accords de senteurs (Nota v2, ADR 0005). FICHIER GÉNÉRÉ par \`npm run nota:accords\` : ne pas modifier à la main.
@@ -179,10 +411,25 @@ ON CONFLICT (id) DO UPDATE SET
   sans_sucre = EXCLUDED.sans_sucre, naturel = EXCLUDED.naturel, origine_premium = EXCLUDED.origine_premium,
   format = EXCLUDED.format, prix_eur_kg = EXCLUDED.prix_eur_kg, delai_jours = EXCLUDED.delai_jours,
   deja_au_catalogue = EXCLUDED.deja_au_catalogue;
+
+-- ${useCases.length} cas d'usage, ${recos.length} propositions, ${compositions.size} accords distincts. Export recalculé par
+-- accords.js : il est rechargé en entier (rien n'est saisi à la main dans ces trois tables).
+DELETE FROM recommandation_senteurs;
+DELETE FROM use_cases;
+
+INSERT INTO use_cases (use_case, entree, contexte, univers, notes) VALUES
+${useCases.join(',\n')};
+
+INSERT INTO recommandations (use_case, rang, etiquette, accord_id, accord_nom, prix_eur_kg, naturel, sans_sucre,
+  masque_proteine, raisons) VALUES
+${recos.join(',\n')};
+
+INSERT INTO recommandation_senteurs (accord_id, ordre, senteur_id, part) VALUES
+${[...compositions.values()].flat().join(',\n')};
 `;
 
 const target = new URL('../db/init/005-accords.sql', import.meta.url);
 writeFileSync(target, sql);
 console.log(
-  `${target.pathname} : ${values.length} senteurs (${accords.scents().filter((s) => accords.scentRow(s).existingCatalogue).length} déjà au catalogue).`,
+  `${target.pathname} : ${values.length} senteurs (${accords.scents().filter((s) => accords.scentRow(s).existingCatalogue).length} déjà au catalogue), ${useCases.length} cas d'usage, ${recos.length} propositions.`,
 );
