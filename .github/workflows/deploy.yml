@@ -1,10 +1,10 @@
-# Le déploiement lui-même est fait par Render (render.yaml, branche main, autoDeployTrigger: commit).
-# Ce workflow vérifie, après chaque push sur main, que la production répond et qu'elle sert le front.
+# Le déploiement lui-même est fait par Render (render.yaml, branche develop, autoDeployTrigger: commit).
+# Ce workflow vérifie, après chaque push sur develop ou main, que la production répond et qu'elle sert le front.
 name: Vérification après déploiement
 
 on:
   push:
-    branches: [main]
+    branches: [develop, main]
   workflow_dispatch:
 
 jobs:
