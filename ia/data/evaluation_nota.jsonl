@@ -1,0 +1,30 @@
+{"lang": "fr", "text": "Je voudrais un goût de petits fruits des bois pour un shaker de whey", "expected": {"family": "fruits-rouges", "product": "boisson-proteinee", "format": "poudre"}}
+{"lang": "fr", "text": "Un arôme qui rappelle la limonade de grand-mère pour nos canettes pétillantes, sans sucres ajoutés", "expected": {"notes": ["citron"], "product": "soda", "claims": ["sans-sucre"]}}
+{"lang": "fr", "text": "Nous cherchons un goût fumé façon whisky tourbé pour un soda premium sans alcool", "expected": {"custom": true, "product": "soda"}}
+{"lang": "de", "text": "Für unseren Haferdrink suche ich etwas mit Kokos, bitte natürlich", "expected": {"notes": ["coco"], "product": "boisson-vegetale", "natural": "exige"}}
+{"lang": "it", "text": "Una nota tropicale tipo frutto della passione per un energy drink", "expected": {"notes": ["passion"], "product": "boisson-energisante"}}
+{"lang": "en", "text": "Something cosy like a caramel latte for an oat milk, kids love it", "expected": {"notes": ["caramel"], "product": "boisson-vegetale", "target": "famille"}}
+{"lang": "fr", "text": "On veut un parfum agrumes façon mojito pour une eau gazeuse destinée aux ados", "expected": {"family": "agrumes", "product": "eau-aromatisee"}}
+{"lang": "en", "text": "I need a natural raspberry taste for an energy drink aimed at athletes", "expected": {"notes": ["framboise"], "product": "boisson-energisante", "natural": "exige", "target": "sportifs"}}
+{"lang": "es", "text": "Quiero un sabor de mango para una bebida vegetal, natural", "expected": {"notes": ["mangue"], "product": "boisson-vegetale", "natural": "exige"}}
+{"lang": "fr", "text": "Un goût de pain d'épices pour un lait d'avoine", "expected": {"product": "boisson-vegetale"}}
+{"lang": "fr", "text": "Pour l'été, une boisson rafraîchissante goût pastèque menthe pour les sportifs", "expected": {"notes": ["menthe"], "target": "sportifs"}}
+{"lang": "en", "text": "Our kombucha needs a ginger kick, organic please", "expected": {"notes": ["gingembre"], "natural": "exige"}}
+{"lang": "fr", "text": "Un yaourt à boire à la vanille de Madagascar, sans lactose", "expected": {"notes": ["vanille"], "product": "produit-laitier", "claims": ["sans-lactose"]}}
+{"lang": "de", "text": "Ein Erfrischungsgetränk mit Pfirsich und Eistee-Charakter für Familien", "expected": {"notes": ["peche"], "target": "famille"}}
+{"lang": "fr", "text": "Quelque chose d'exotique pour une boisson énergisante", "expected": {"family": "fruits-tropicaux", "product": "boisson-energisante"}}
+{"lang": "fr", "text": "Un arôme chocolat noisette pour une poudre protéinée vegan", "expected": {"notes": ["chocolat", "noisette"], "product": "boisson-proteinee", "format": "poudre", "claims": ["vegan"]}}
+{"lang": "en", "text": "Iced tea with a hint of peach, no sugar, ready to drink", "expected": {"notes": ["peche"], "product": "the-infusion", "format": "pret-a-boire", "claims": ["sans-sucre"]}}
+{"lang": "it", "text": "Cerco un aroma al limone per un'acqua frizzante, biologico", "expected": {"notes": ["citron"], "product": "eau-aromatisee", "natural": "exige"}}
+{"lang": "fr", "text": "Un goût de tarte tatin pour un milkshake", "expected": {"notes": ["pomme"], "product": "produit-laitier"}}
+{"lang": "es", "text": "Algo con sabor a café para una bebida proteica en polvo", "expected": {"notes": ["cafe"], "product": "boisson-proteinee", "format": "poudre"}}
+{"lang": "fr", "text": "Mangue et piment doux pour une sauce barbecue", "expected": {"universe": "sale", "notes": ["mangue", "piment-doux"]}}
+{"lang": "fr", "text": "Cacao noisette pour une barre de céréales protéinée, naturelle", "expected": {"universe": "nutrition", "notes": ["cacao", "noisette"], "natural": "exige"}}
+{"lang": "fr", "text": "Un biscuit fourré abricot vanille", "expected": {"universe": "confiserie", "notes": ["abricot", "vanille"]}}
+{"lang": "fr", "text": "Une glace chocolat blanc menthe pour l'été", "expected": {"universe": "laitier", "notes": ["chocolat", "menthe"]}}
+{"lang": "fr", "text": "Des chips citron basilic", "expected": {"universe": "sale", "notes": ["citron", "basilic"]}}
+{"lang": "fr", "text": "Citron, menthe et gingembre pour une eau pétillante sans sucre", "expected": {"universe": "boissons", "notes": ["citron", "menthe", "gingembre"], "claims": ["sans-sucre"]}}
+{"lang": "fr", "text": "Je cherche du chocolat et du café, naturel", "expected": {"universe": null, "notes": ["chocolat", "cafe"], "natural": "exige"}}
+{"lang": "en", "text": "Mango and passion fruit for an exotic soda", "expected": {"universe": "boissons", "notes": ["mangue", "passion"], "product": "soda"}}
+{"lang": "es", "text": "Fresa y vainilla para un yogur bebible goloso", "expected": {"universe": "laitier", "notes": ["fraise", "vanille"]}}
+{"lang": "it", "text": "Caramelle alla violetta e ribes nero per bambini", "expected": {"universe": "confiserie", "notes": ["violette", "cassis"], "target": "famille"}}

@@ -1,0 +1,31 @@
+# Le déploiement lui-même est fait par Render (render.yaml, branche main, autoDeployTrigger: commit).
+# Ce workflow vérifie, après chaque push sur main, que la production répond et qu'elle sert le front.
+name: Vérification après déploiement
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    env:
+      # Variable (pas un secret) à définir dans Settings > Variables > Actions
+      PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: URL publique renseignée
+        run: test -n "$PUBLIC_URL" || { echo "Variable PUBLIC_URL manquante" >&2; exit 1; }
+      - name: Attendre la fin du déploiement Render (15 min max)
+        run: |
+          for i in $(seq 1 30); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "${PUBLIC_URL%/}/api/health" || true)"
+            [ "$code" = "200" ] && exit 0
+            echo "tentative $i : HTTP $code"; sleep 30
+          done
+          exit 1
+      - name: Smoke test (santé, accueil, asset, catalogue)
+        run: bash scripts/smoke-test.sh "$PUBLIC_URL"
+      - name: Santé de la base
+        run: curl -fsS --max-time 60 "${PUBLIC_URL%/}/api/health/db"

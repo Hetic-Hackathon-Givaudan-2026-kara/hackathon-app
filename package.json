@@ -1,0 +1,47 @@
+{
+  "name": "hackathon",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n ia,api,web -c magenta,blue,green \"npm run ia:dev\" \"CHOKIDAR_USEPOLLING=true npm run dev -w api\" \"API_PROXY_TARGET=http://localhost:3000 npm run dev -w web\"",
+    "build": "npm run build --workspaces && tsc -p tsconfig.scripts.json",
+    "lint": "eslint .",
+    "format": "prettier --write . '!db/data'",
+    "format:check": "prettier --check . '!db/data'",
+    "seed:catalog": "tsx scripts/seed-catalog.ts",
+    "test:search": "tsx scripts/test-search.ts",
+    "ia:setup": "bash ia/setup.sh",
+    "ia:ingest": "cd ia && .venv/bin/python ingest.py",
+    "ia:dev": "cd ia && WATCHFILES_FORCE_POLLING=true .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --reload",
+    "ia:eval": "cd ia && .venv/bin/python evaluate.py",
+    "demo:check": "cd ia && .venv/bin/python demo.py",
+    "prepare": "husky",
+    "nota:eval": "tsx scripts/eval-nota.ts",
+    "nota:accords": "tsx scripts/nota-export-accords.ts",
+    "nota:accords:check": "tsx --env-file=api/.env scripts/nota-check-accords.ts"
+  },
+  "lint-staged": {
+    "*.{ts,js,mjs}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml,html,css}": "prettier --write"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.0.6",
+    "eslint": "^10.14.0",
+    "eslint-config-prettier": "^10.1.8",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.5.2",
+    "prettier": "^3.9.10",
+    "typescript-eslint": "^8.72.1"
+  }
+}
