@@ -8,7 +8,7 @@ Ce que le lien public ci-dessus fait **réellement** : l'interface Nota, l'API E
 | --------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------- |
 | Lecture de la demande en langage libre              | Règles du moteur Nota (`api/src/nota/engine.js`) ; l'interface l'indique      | Qwen 2.5 via Ollama, puis relecture par les règles |
 | Recherche sémantique (pgvector, `nomic-embed-text`) | Non déployée : aucun embedding n'est calculé ni interrogé                     | Service `ia/` et table `catalog_items`             |
-| Réponses de `/api/questions` (RAG)                  | Erreur 503 « Service IA non configuré » : aucun service IA en ligne           | Service IA de l'équipe Data (`DATA_AI_URL`)        |
+| Réponses de `/api/questions` (RAG)                  | Erreur 503 « Service IA indisponible » : aucun service IA en ligne            | Service IA de l'équipe Data (`DATA_AI_URL`)        |
 | Catalogue                                           | 65 fiches **fictives** (`nota_flavors`)                                       | Idem, plus l'Open Data (FEMA GRAS, FlavorDB2)      |
 | Prix, dosages, délais, statuts, commerciaux         | Valeurs de démonstration, calculées par les règles                            | Idem                                               |
 | Échantillons et commandes                           | Écrits en base, jamais transmis à un fournisseur ni à un client               | Idem                                               |
