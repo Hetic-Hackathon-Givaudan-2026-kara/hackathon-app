@@ -48,12 +48,12 @@ Offres relevées le 9 décembre 2026 (sources en bas de page). Les notes sont no
 
 ## Décision
 
-| Brique            | Hébergeur                                       | Ce qui tourne                                                                                         |
-| ----------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| API et front      | Render, Web Service gratuit, région Francfort   | Image construite depuis le `Dockerfile`, `node api/dist/index.js`, front statique servi par Express   |
-| Base de données   | Neon, plan Free, PostgreSQL avec `pgvector`     | Base unique, accessible par `DATABASE_URL`                                                            |
-| Maintien en éveil | cron-job.org (gratuit)                          | Une requête HTTP toutes les 10 minutes vers le site public                                            |
-| Vérification      | GitHub Actions (`.github/workflows/deploy.yml`) | Après un push sur `main` : attente de `/api/health`, puis `scripts/smoke-test.sh` et `/api/health/db` |
+| Brique            | Hébergeur                                       | Ce qui tourne                                                                                                      |
+| ----------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| API et front      | Render, Web Service gratuit, région Francfort   | Image construite depuis le `Dockerfile`, `node api/dist/index.js`, front statique servi par Express                |
+| Base de données   | Neon, plan Free, PostgreSQL avec `pgvector`     | Base unique, accessible par `DATABASE_URL`                                                                         |
+| Maintien en éveil | cron-job.org (gratuit)                          | Une requête HTTP toutes les 10 minutes vers le site public                                                         |
+| Vérification      | GitHub Actions (`.github/workflows/deploy.yml`) | Après un push sur `develop` ou `main` : attente de `/api/health`, puis `scripts/smoke-test.sh` et `/api/health/db` |
 
 Adresse publique : <https://nota-u3j9.onrender.com>.
 
@@ -69,12 +69,12 @@ Raison : A est la seule option qui exécute notre image, fournit PostgreSQL avec
 
 ## Stratégie
 
-- **Déclenchement.** Le `render.yaml` déclare la branche `main` avec `autoDeployTrigger: commit`. **Écart constaté le 9 décembre 2026 :** le service Render « nota » suit aujourd'hui la branche `develop` (API GitHub des déploiements : environnement « develop - nota », dernier déploiement le 2 décembre sur `dd988f9`) ; le commit `81f2ec6` de `main` n'a rien déclenché. Avant la fusion de la PR m3, la branche suivie doit être basculée sur `main` dans le tableau de bord Render ; le code déployé reste le même (l'arbre de `main` après fusion est celui de `develop` plus la documentation). Ensuite, toute fusion dans `main` reconstruit l'image et la déploie. Le workflow `deploy.yml` vérifie le résultat ; il lit l'adresse dans la variable GitHub `PUBLIC_URL` (une variable, pas un secret). Limite connue : tant que Render n'a pas remplacé l'ancienne version, `/api/health` répond déjà ; le workflow peut donc valider l'ancienne version.
+- **Déclenchement.** Render suit la branche `develop` (`branch: develop` et `autoDeployTrigger: commit` dans `render.yaml` ; l'API GitHub des déploiements affiche l'environnement « develop - nota », dernier déploiement constaté le 9 décembre 2026 : `dd988f9`). Toute fusion dans `develop` reconstruit l'image et la déploie ; la fusion dans `main` ne déploie rien. Le code de `main` (`72061c8`) est identique à celui déployé : `git diff dd988f9 72061c8` ne montre que de la documentation, des workflows et le README. Le workflow `deploy.yml` vérifie le résultat après un push sur `develop` ou `main` ; il lit l'adresse dans la variable GitHub `PUBLIC_URL` (une variable, pas un secret). Limite connue : tant que Render n'a pas remplacé l'ancienne version, `/api/health` répond déjà ; le workflow peut donc valider l'ancienne version.
 - **Secrets.** `DATABASE_URL` est saisie dans l'interface Render (`sync: false`), jamais dans le dépôt ni dans l'image. Il n'y a aucun autre secret. Les clés `DATA_AI_KEY` et `API_KEY` sont uniquement locales et absentes de Render.
 - **Schéma de base et catalogue.** À chaque démarrage, l'API rejoue `db/init/004-nota.sql` et `005-accords.sql` (`CREATE TABLE IF NOT EXISTS`, `ON CONFLICT`), puis écrit l'état de démonstration au premier lancement. Aucune action manuelle sur Neon, hors la création de la base et de l'URL de connexion. Si la base est injoignable, l'API réessaie (5, 10, 20, puis 30 secondes) au lieu de s'arrêter.
 - **IA.** Aucune variable `DATA_AI_URL`, `AI_BASE_URL` ni `OLLAMA_BASE_URL` n'est posée sur Render : le service `ia/` et Ollama ne tournent pas en ligne. La demande du client est lue par les règles du moteur Nota (`api/src/nota/engine.js`) et l'interface l'indique. Détail de ce qui est simulé : section « Ce qui est simulé » du `README.md`.
 - **Vérification.** `bash scripts/smoke-test.sh https://nota-u3j9.onrender.com` contrôle la santé, la page d'accueil, un fichier du front et `/api/nota/bootstrap` ; `GET /api/health/db` contrôle la base. Résultat du 9 décembre 2026 : tous les contrôles OK.
-- **Retour arrière.** Dans Render, « Rollback » vers le déploiement précédent (quelques minutes) ; ou `git revert` du commit fautif sur `main`, qui redéploie. La base n'est pas modifiée de façon destructive par les déploiements.
+- **Retour arrière.** Dans Render, « Rollback » vers le déploiement précédent (quelques minutes) ; ou `git revert` du commit fautif sur `develop`, qui redéploie. La base n'est pas modifiée de façon destructive par les déploiements.
 
 ## Conséquences
 
