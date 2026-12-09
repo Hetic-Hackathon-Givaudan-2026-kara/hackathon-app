@@ -1,6 +1,6 @@
 # 0004. Déployer la démo sur une VM avec Docker Compose et Caddy
 
-- Statut : proposée
+- Statut : remplacée par l'ADR 0006 pour le déploiement en ligne (non retenue, payante)
 - Date : 2026-11-12
 - Décideurs : à valider par l'équipe n° 09 - Witchers (proposition de Rayan Founsie)
 

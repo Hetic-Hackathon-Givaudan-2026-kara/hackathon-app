@@ -1,4 +1,21 @@
-# Hackathon App
+https://nota-u3j9.onrender.com
+
+## Ce qui est simulé
+
+Ce que le lien public ci-dessus fait **réellement** : l'interface Nota, l'API Express, le moteur de règles, la base PostgreSQL sur Neon (demandes, commandes, accords). Tout le reste ci-dessous est simulé ou absent en ligne (décision : [ADR 0006](docs/adr/0006-deploiement.md)).
+
+| Élément                                             | En ligne                                                                      | En local (Dev Container)                           |
+| --------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------- |
+| Lecture de la demande en langage libre              | Règles du moteur Nota (`api/src/nota/engine.js`) ; l'interface l'indique      | Qwen 2.5 via Ollama, puis relecture par les règles |
+| Recherche sémantique (pgvector, `nomic-embed-text`) | Non déployée : aucun embedding n'est calculé ni interrogé                     | Service `ia/` et table `catalog_items`             |
+| Réponses de `/api/questions` (RAG)                  | Erreur 503 « Service IA non configuré » : aucun service IA en ligne           | Service IA de l'équipe Data (`DATA_AI_URL`)        |
+| Catalogue                                           | 65 fiches **fictives** (`nota_flavors`)                                       | Idem, plus l'Open Data (FEMA GRAS, FlavorDB2)      |
+| Prix, dosages, délais, statuts, commerciaux         | Valeurs de démonstration, calculées par les règles                            | Idem                                               |
+| Échantillons et commandes                           | Écrits en base, jamais transmis à un fournisseur ni à un client               | Idem                                               |
+| Vue Givaudan, tendances, « Mes commandes »          | Données de démonstration                                                      | Idem                                               |
+| Mise en veille                                      | Render endort le service après 15 min ; un ping toutes les 10 min le réveille | Sans objet                                         |
+
+## Hackathon App
 
 ## Notre Stack Technique
 
@@ -112,3 +129,7 @@ L'assistant conversationnel s'appuie sur un service FastAPI (RAG) : il extrait l
    npm run ia:eval               # la bonne source est-elle retrouvée ?
    npm run ia:eval -- --answers  # et la réponse du LLM contient-elle les éléments attendus ?
    ```
+
+## Déploiement
+
+Production : Render (API et front, image du `Dockerfile`) et Neon (PostgreSQL), à 0 €. Seule `DATABASE_URL` est saisie dans Render ; aucun secret n'est dans le dépôt ni dans l'image. Le schéma et le catalogue de démonstration sont créés par l'API au démarrage. Vérification : `bash scripts/smoke-test.sh https://nota-u3j9.onrender.com`. Choix, critères, stratégie et retour arrière : [ADR 0006](docs/adr/0006-deploiement.md).
